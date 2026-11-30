@@ -17,6 +17,13 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   through a realisation cutoff. `SignalICReport` includes dated weights and pointwise HAC
   intervals for both the IC and its paired change. `ICStatus` and `ICInferenceStatus`
   distinguish coverage, dispersion and warm-up outcomes.
+- `qis.perfstats.signal_ic_attribution` provides `compute_beta_reuse_ic`, which tests whether
+  sharing a fitted loading between a negative-loading score and its hedge changes the rank IC
+  by comparing same-fold and disjoint-fold hedges. The function requires finite returns on a
+  complete native grid. `compute_cross_fit_ic` runs the same control on fold scores and fold
+  adjustments that the caller fits, for changing universes and any loading estimator, and
+  `compute_beta_reuse_ic` now calls it. `decompose_rank_ic` splits a weighted mean rank IC into persistent
+  and within-asset components on a fixed or a varying basket.
 
 ### Changed
 

@@ -1,5 +1,6 @@
 """Cross-fitted hedge diagnostics and persistent/within-asset attribution of mean rank IC."""
 from collections.abc import Sequence
+from typing import Mapping, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -10,7 +11,6 @@ from qis.perfstats.forward_return_targets import (
 from qis.perfstats.signal_ic import (
     SignalICReport, compute_matched_signal_ic, compute_signal_ic_summary,
 )
-from qis.portfolio.risk.ewm_factor_model import EwmLinearModel
 
 
 def compute_beta_reuse_ic(
@@ -41,6 +41,10 @@ def compute_beta_reuse_ic(
         every hedge loading comes from the chosen fold. A date needs both orientations and
         both target ICs for that test. Each date receives one weight in the HAC calculation.
     """
+    # Deferred: qis/__init__ loads perfstats before portfolio, so a module-level import would
+    # make any re-export of this module from qis.perfstats circular.
+    from qis.portfolio.risk.ewm_factor_model import EwmLinearModel
+
     if not np.isfinite(beta_ewma_span) or beta_ewma_span <= 1:
         raise ValueError('beta_ewma_span must be finite and greater than one')
     dates = asset_returns.index
@@ -72,23 +76,169 @@ def compute_beta_reuse_ic(
         for leg, matrices in [('score_factor', mixed), ('joint', snapshots)]:
             adjustments[f'{leg}_{fold}'] = ForwardReturnAdjustment({freq: factor_returns}, matrices)
         scores[fold] = pd.DataFrame({t: -b[score_factor] for t, b in snapshots.items()}).T
-    panel = compute_forward_return_targets(decision_dates, {freq: asset_returns},
+    hedges = {leg: (adjustments[f'{leg}_A'], adjustments[f'{leg}_B'])
+              for leg in ('score_factor', 'joint')}
+    # Fold B has no fit before the second native date. Missing rows keep both score panels
+    # on the formation dates without changing a value.
+    fold_scores = tuple(scores[fold].reindex(index=decision_dates[:-1],
+                                             columns=asset_returns.columns) for fold in 'AB')
+    return compute_cross_fit_ic(decision_dates, {freq: asset_returns}, fold_scores, hedges,
+                                horizons=horizons, eligible=None, signal_name='low_beta',
+                                min_obs_per_date=min_obs_per_date, ewma_span=ewma_span,
+                                rolling_span=rolling_span, warmup_periods=warmup_periods)
+
+
+def _describe(value: object) -> str:
+    if isinstance(value, (tuple, list)):
+        return f"{type(value).__name__} of ({', '.join(type(v).__name__ for v in value)})"
+    return type(value).__name__
+
+
+def _is_pair(value: object, kind: type) -> bool:
+    return (isinstance(value, (tuple, list)) and len(value) == 2
+            and all(isinstance(item, kind) for item in value))
+
+
+def _check_formation_panel(frame: pd.DataFrame, name: str) -> None:
+    index = frame.index
+    if not isinstance(index, pd.DatetimeIndex):
+        raise ValueError(f'{name}: expected a DatetimeIndex of formation dates, '
+                         f'got {type(index).__name__}')
+    if not index.is_unique:
+        raise ValueError(f'{name}: duplicate formation date {index[index.duplicated()][0]}')
+    columns = frame.columns
+    if not columns.is_unique:
+        raise ValueError(f'{name}: duplicate asset {columns[columns.duplicated()][0]!r}')
+
+
+def compute_cross_fit_ic(
+        decision_dates: pd.DatetimeIndex,
+        asset_increments_by_freq: Mapping[str, pd.DataFrame],
+        fold_scores: Tuple[pd.DataFrame, pd.DataFrame],  # formation dates by assets, A then B
+        fold_adjustments: Mapping[str, Tuple[ForwardReturnAdjustment,
+                                             ForwardReturnAdjustment]],  # hedge to (A, B)
+        *,
+        horizons: Sequence[int],  # holding periods in decision steps
+        eligible: Optional[pd.DataFrame] = None,  # formation dates by assets, True if investable
+        signal_name: str = 'score',  # label of the score in the summary
+        min_obs_per_date: int = 5,  # matched assets per window
+        ewma_span: Optional[float] = None,  # in valid dated ICs
+        rolling_span: Optional[int] = None,  # in valid dated ICs
+        warmup_periods: int = 12,  # effective dates required for a HAC interval
+        hac_lags: int = 3,  # Bartlett lags, in valid dated ICs
+        confidence_level: float = 0.95,  # two-sided, pointwise
+) -> Tuple[SignalICReport, pd.DataFrame]:
+    """Pair same-fold and disjoint-fold hedged rank ICs for caller-fitted loading folds.
+
+    A score built from a fitted loading shares its estimation error with a hedge built from
+    the same loading. The caller fits the loading on two disjoint sets of observations,
+    folds A and B, and supplies each fold's score and, for every hedge, each fold's
+    adjustment. For score fold f and other fold g, the same IC correlates score f with the
+    return hedged by fold f, and the disjoint IC correlates score f with the return hedged
+    by fold g. Each window averages the two orientations, requiring all four ICs. The reuse
+    effect is the averaged same IC minus the averaged disjoint IC. All ICs are Spearman
+    correlations on one common sample per window: eligible assets whose two fold scores,
+    raw return and adjusted returns under every hedge are finite. The hedges of one call
+    share that sample. The function fits nothing and never shifts, fills or rescales an input.
+
+    The caller guarantees what qis cannot check:
+
+    - The two folds share no observation. Alternate calendar months through formation is
+      the reference design.
+    - Each fold's score uses only that fold's fit.
+    - Both folds use the same estimator and specification. With an EWMA of monthly decay
+      lambda, a fold that advances two months per observation uses lambda squared.
+    - Each snapshot is keyed by its availability date, at or before formation.
+    - An asset with too few fold observations has a missing loading in that fold.
+    - The factor increments are in the units of the fits.
+
+    Args:
+        decision_dates: Ordered, unique formation and realisation closes, as for
+            compute_forward_return_targets, which sets the windows and target statuses.
+        asset_increments_by_freq: Native pandas frequency to a frame of end-labelled additive
+            asset increments, native end dates by assets.
+        fold_scores: Fold A then fold B scores, formation dates by assets. Rows whose label
+            is not a decision date are ignored.
+        fold_adjustments: Hedge name to the fold A and fold B adjustments, whose snapshots
+            hold that fold's loadings. The adjusted targets are named hedge_A and hedge_B.
+        horizons: Distinct positive holding periods in decision steps.
+        eligible: Formation dates by assets. A cell enters only if it equals True. A date or
+            an asset absent from the frame is not eligible. None marks every asset eligible.
+        signal_name: Label of the score in the summary and dated tables.
+        min_obs_per_date: Minimum matched assets for each Spearman IC.
+        ewma_span: Decay span in valid dated ICs for the summary.
+        rolling_span: Optional equal-weight window of valid dated ICs.
+        warmup_periods: Minimum effective dates for a HAC interval.
+        hac_lags: Bartlett lag count in valid dated ICs.
+        confidence_level: Two-sided pointwise confidence level.
+
+    Returns:
+        A SignalICReport grouped by hedge, with targets same and disjoint and reference
+        target disjoint. On the same rows, mean_ic_minus_reference and its interval measure
+        the reuse effect. Also the orientation table with horizon, formation_date,
+        realisation_date, n_assets, same, disjoint, hedge and score_fold, one row per
+        window, hedge and score fold.
+
+    Raises:
+        TypeError: If fold_scores is not a pair of DataFrames, fold_adjustments is not a
+            mapping, a hedge value is not a pair of ForwardReturnAdjustment, or eligible is
+            neither None nor a DataFrame.
+        ValueError: If a score or eligibility panel lacks a unique DatetimeIndex or unique
+            columns, a score panel has no row on a decision date, fold_adjustments is empty,
+            or a hedge name or signal_name is not a nonempty string. The called functions
+            raise for invalid dates, horizons, increments, snapshots, breadth and settings.
+    """
+    if not _is_pair(fold_scores, pd.DataFrame):
+        raise TypeError('fold_scores must be a pair of DataFrames, fold A then fold B, '
+                        f'got {_describe(fold_scores)}')
+    for fold, frame in zip('AB', fold_scores):
+        _check_formation_panel(frame, f'fold {fold} scores')
+        if not frame.index.isin(decision_dates).any():
+            span = f'{frame.index.min()} to {frame.index.max()}' if len(frame) else 'no dates'
+            raise ValueError(f'fold {fold} scores: no row on a decision date, index spans {span}')
+    if not isinstance(fold_adjustments, Mapping):
+        raise TypeError('fold_adjustments must map hedge names to fold pairs, '
+                        f'got {_describe(fold_adjustments)}')
+    if not fold_adjustments:
+        raise ValueError('fold_adjustments must name at least one hedge')
+    for hedge, pair in fold_adjustments.items():
+        if not isinstance(hedge, str) or not hedge:
+            raise ValueError(f'hedge names must be nonempty strings, got {hedge!r}')
+        if not _is_pair(pair, ForwardReturnAdjustment):
+            raise TypeError(f'hedge {hedge!r} needs a pair of ForwardReturnAdjustment, '
+                            f'fold A then fold B, got {_describe(pair)}')
+    if eligible is not None:
+        if not isinstance(eligible, pd.DataFrame):
+            raise TypeError(f'eligible must be a DataFrame or None, got {_describe(eligible)}')
+        _check_formation_panel(eligible, 'eligible')
+    if not isinstance(signal_name, str) or not signal_name:
+        raise ValueError(f'signal_name must be a nonempty string, got {signal_name!r}')
+
+    adjustments = {f'{hedge}_{fold}': adjustment for hedge, pair in fold_adjustments.items()
+                   for fold, adjustment in zip('AB', pair)}
+    panel = compute_forward_return_targets(decision_dates, asset_increments_by_freq,
                                            horizons=horizons, adjustments=adjustments)
-    for fold, frame in scores.items():
+    for fold, frame in zip('AB', fold_scores):
         series = frame.rename_axis(index='formation_date', columns='asset').stack()
         panel = panel.join(series.rename(fold), on=['formation_date', 'asset'], validate='m:1')
-    panel['eligible'] = True
+    if eligible is None:
+        panel['eligible'] = True
+    else:
+        flags = eligible.eq(True).rename_axis(index='formation_date', columns='asset').stack()
+        panel = panel.join(flags.rename('eligible'), on=['formation_date', 'asset'],
+                           validate='m:1')
+        panel['eligible'] = panel['eligible'].eq(True)
     dated = compute_matched_signal_ic(panel, signals=['A', 'B'], targets=['raw', *adjustments],
                                       reference_target='raw', min_obs_per_date=min_obs_per_date)
     keys = ['horizon', 'formation_date', 'realisation_date', 'n_assets']
     wide = dated.query("sample == 'common'").pivot(index=keys, columns=['signal', 'target'],
                                                    values='ic')
     parts = []
-    for leg in ('score_factor', 'joint'):
+    for hedge in fold_adjustments:
         for fold, other in [('A', 'B'), ('B', 'A')]:
-            pair = wide[[(fold, f'{leg}_{fold}'), (fold, f'{leg}_{other}')]].copy()
+            pair = wide[[(fold, f'{hedge}_{fold}'), (fold, f'{hedge}_{other}')]].copy()
             pair.columns = ['same', 'disjoint']
-            parts.append(pair.assign(hedge=leg, score_fold=fold).reset_index())
+            parts.append(pair.assign(hedge=hedge, score_fold=fold).reset_index())
     folds = pd.concat(parts, ignore_index=True)
     groups = folds.groupby([*keys, 'hedge'])[['same', 'disjoint']]
     means = groups.mean().where(groups.count().eq(2).all(axis=1), axis=0)
@@ -97,10 +247,11 @@ def compute_beta_reuse_ic(
                                             value_name='ic')
     observations = observations.join(delta, on=[*keys, 'hedge'])
     observations.loc[observations.target.eq('disjoint'), 'ic_minus_reference'] = np.nan
-    observations = observations.assign(sample='common', signal='low_beta', method='spearman',
+    observations = observations.assign(sample='common', signal=signal_name, method='spearman',
                                        reference_target='disjoint')
     report = compute_signal_ic_summary(observations, group_by=['hedge'], ewma_span=ewma_span,
-                                       rolling_span=rolling_span, warmup_periods=warmup_periods)
+                                       rolling_span=rolling_span, warmup_periods=warmup_periods,
+                                       hac_lags=hac_lags, confidence_level=confidence_level)
     return report, folds
 
 
