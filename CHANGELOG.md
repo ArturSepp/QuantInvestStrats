@@ -16,7 +16,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   matched assets and `compute_signal_ic_summary` for full-history, rolling and EWMA estimates
   through a realisation cutoff. `SignalICReport` includes dated weights and pointwise HAC
   intervals for both the IC and its paired change. `ICStatus` and `ICInferenceStatus`
-  distinguish coverage, dispersion and warm-up outcomes.
+  distinguish coverage, dispersion and warm-up outcomes. The summary reports the pointwise
+  two-sided p-values of those HAC fits as `ic_pvalue` and `difference_pvalue`.
 - `qis.perfstats.signal_ic_attribution` provides `compute_beta_reuse_ic`, which tests whether
   sharing a fitted loading between a negative-loading score and its hedge changes the rank IC
   by comparing same-fold and disjoint-fold hedges. The function requires finite returns on a
@@ -24,6 +25,17 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   adjustments that the caller fits, for changing universes and any loading estimator, and
   `compute_beta_reuse_ic` now calls it. `decompose_rank_ic` splits a weighted mean rank IC into persistent
   and within-asset components on a fixed or a varying basket.
+- `qis.plots.derived.signal_ic_plot` draws matched IC reports from `SignalICReport` tables with
+  `plot_signal_ic_by_horizon`, `plot_signal_ic_grid`, `plot_signal_ic_page` and
+  `generate_signal_ic_factsheet`, and the functions compute no statistic. The metrics
+  `SignalICMetric.SLOPE`, `JOINT_SLOPE` and `QUANTILE_SPREAD` draw slopes and bucket-return
+  spreads in basis points, and `plot_signal_quantile_returns` and `plot_signal_return_page`
+  add a page of slopes and bucket returns per signal to the factsheet.
+- `compute_matched_signal_ic` takes `slopes=True` for dated single-score and joint OLS slopes,
+  and `n_quantiles` for equal-weight mean returns by score bucket and their top-minus-bottom
+  spread. `compute_signal_ic_summary` takes `extra_values` to summarise such dated columns like
+  the IC, and `scale_ewma_span_by_horizon=True` to state `ewma_span` at horizon 1 with one
+  calendar decay across horizons. The defaults leave both outputs unchanged.
 
 ### Changed
 

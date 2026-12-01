@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from qis.perfstats.signal_ic import compute_signal_ic_summary
+from qis.perfstats.signal_ic import compute_matched_signal_ic, compute_signal_ic_summary
 
 
 def _dated(values, **columns):
@@ -170,6 +170,129 @@ def test_span_just_above_one_preserves_dispersion_with_one_effective_date():
     # For two points the unbiased weighted sample variance is (x1-x2)**2 / 2.
     assert row.std_ic == pytest.approx(0.4 / np.sqrt(2))
     assert row.inference == 'insufficient_dates' and pd.isna(row.ic_hac_se)
+
+
+def _reference_pvalue(x, weights, lags=3):
+    """Two-sided normal-reference p-value of the dense-reference mean against zero."""
+    mean, se = (_dense_reference(x, weights, lags=lags)[i] for i in (0, 5))
+    return 2 * (1 - NormalDist().cdf(abs(mean / se)))
+
+
+@pytest.mark.parametrize(('settings', 'weights'), [
+    ({}, [1, 1, 1]), ({'rolling_span': 2}, [1, 1]), ({'ewma_span': 3}, [1, 2, 4]),
+])
+def test_ic_pvalue_matches_the_dense_reference(settings, weights):
+    frame = _dated([0.25, -0.50, 0.75])
+    row = compute_signal_ic_summary(frame, warmup_periods=0, **settings).summary.iloc[0]
+    expected = _reference_pvalue(frame.ic.iloc[-len(weights):], weights)
+    assert row.ic_pvalue == pytest.approx(expected, rel=1e-12, abs=0)
+    assert pd.isna(row.difference_pvalue)
+    warm = compute_signal_ic_summary(frame, **settings).summary.iloc[0]
+    assert warm.inference == 'insufficient_dates' and pd.isna(warm.ic_pvalue)
+
+
+def test_paired_pvalue_uses_the_paired_fit():
+    frame = _dated([0.2, 0.3, np.nan, -0.5, 0.7, np.inf],
+                   ic_minus_reference=[-0.1, np.nan, np.nan, 0.4, -0.2, np.nan])
+    row = compute_signal_ic_summary(frame, ewma_span=3, hac_lags=1, confidence_level=0.9,
+                                    warmup_periods=0).summary.iloc[0]
+    ic_expected = _reference_pvalue(frame.loc[[0, 1, 3, 4], 'ic'], [1, 2, 4, 8], lags=1)
+    paired_expected = _reference_pvalue(frame.loc[[0, 3, 4], 'ic_minus_reference'],
+                                        [1, 2, 4], lags=1)
+    assert row.ic_pvalue == pytest.approx(ic_expected, rel=1e-12, abs=0)
+    assert row.difference_pvalue == pytest.approx(paired_expected, rel=1e-12, abs=0)
+
+
+def test_pvalues_agree_with_the_interval_and_ignore_the_level():
+    rng = np.random.default_rng(4)
+    e1, e2 = rng.standard_normal(40), rng.standard_normal(40)
+    frame = _dated(0.06 + 0.2 * e1, ic_minus_reference=-0.03 + 0.15 * e2)
+    rows = {level: compute_signal_ic_summary(frame, confidence_level=level).summary.iloc[0]
+            for level in (0.95, 0.80)}
+    for estimate, pvalue, lower, upper in [('ic', 'ic_pvalue', 'ic_lower', 'ic_upper'),
+                                           ('difference', 'difference_pvalue',
+                                            'difference_lower', 'difference_upper')]:
+        assert rows[0.95][pvalue] == rows[0.80][pvalue], estimate
+        assert 0.05 < rows[0.95][pvalue] < 0.20, estimate
+        assert rows[0.95][lower] <= 0.0 <= rows[0.95][upper], estimate
+        assert rows[0.80][lower] > 0.0 or rows[0.80][upper] < 0.0, estimate
+        for level, row in rows.items():
+            excludes_zero = row[lower] > 0.0 or row[upper] < 0.0
+            assert (row[pvalue] < 1 - level) == excludes_zero, (estimate, level)
+
+
+def _thirty_window_dated():
+    """Dated slopes and bucket returns of 30 monthly windows of 12 assets."""
+    signals, targets = ['value', 'quality'], ['raw', 'hedged']
+    rng = np.random.default_rng(20261201)
+    dates = pd.date_range('2021-01-31', periods=31, freq='ME')
+    rows = []
+    for start, end in zip(dates[:-1], dates[1:]):
+        value = rng.normal(size=12)
+        quality = 0.6 * value + 0.8 * rng.normal(size=12)  # correlated scores
+        raw = 0.02 * value - 0.01 * quality + 0.05 * rng.normal(size=12)
+        hedged = raw - 0.01 * rng.normal(size=12)
+        rows += [(1, start, end, f'a{i:02d}', True, value[i], quality[i], raw[i], hedged[i])
+                 for i in range(12)]
+    panel = pd.DataFrame(rows, columns=['horizon', 'formation_date', 'realisation_date', 'asset',
+                                        'eligible', *signals, *targets])
+    panel.loc[panel.asset.eq('a11'), 'eligible'] = False  # never investable
+    panel.loc[panel.asset.eq('a00') & (panel.formation_date < dates[5]), 'hedged'] = np.nan
+    panel.loc[panel.formation_date.eq(dates[7]), 'value'] = 1.0  # constant score
+    two = panel.formation_date.eq(dates[9])  # two score levels
+    panel.loc[two, 'value'] = np.where(panel.loc[two, 'asset'] < 'a06', 0.0, 1.0)
+    return compute_matched_signal_ic(panel, signals=signals, targets=targets,
+                                     reference_target='raw', slopes=True, n_quantiles=5)
+
+
+def test_extra_columns_follow_the_policy_of_the_ic():
+    dated = _thirty_window_dated()
+    settings = dict(ewma_span=12, warmup_periods=6)
+    plain = compute_signal_ic_summary(dated, **settings).summary
+    extended = compute_signal_ic_summary(dated, extra_values=['slope', 'quantile_spread'],
+                                         **settings).summary
+    pd.testing.assert_frame_equal(extended[plain.columns], plain)
+    fields = ['mean_{}', '{}_hac_se', '{}_lower', '{}_upper', '{}_pvalue', '{}_inference']
+    added = [field.format(name) for name in ('slope', 'quantile_spread') for field in fields]
+    assert extended.columns.tolist() == plain.columns.tolist() + added
+    for name in ('slope', 'quantile_spread'):
+        reference = compute_signal_ic_summary(dated.assign(ic=dated[name]), **settings).summary
+        for field, source in zip(fields, ['mean_ic', 'ic_hac_se', 'ic_lower', 'ic_upper',
+                                          'ic_pvalue', 'inference']):
+            np.testing.assert_array_equal(extended[field.format(name)].to_numpy(),
+                                          reference[source].to_numpy())
+    ok = extended.slope_inference.eq('ok')
+    assert ok.sum() > 0 and (extended.mean_slope[ok] != extended.mean_ic[ok]).all()
+    for invalid in (['nowhere'], ['ic'], ['slope', 'slope'], 'slope', ['horizon']):
+        with pytest.raises(ValueError):
+            compute_signal_ic_summary(dated, extra_values=invalid, **settings)
+
+
+def test_one_calendar_decay_across_horizons():
+    rng = np.random.default_rng(8)
+    dated = pd.concat([_dated(0.05 + 0.2 * rng.standard_normal(60)).assign(horizon=h)
+                       for h in (1, 2, 3, 6)], ignore_index=True)
+    scaled = compute_signal_ic_summary(dated, ewma_span=36, scale_ewma_span_by_horizon=True)
+    rows = scaled.summary.set_index('horizon')
+    np.testing.assert_allclose(rows.ewma_span.loc[[1, 2, 3, 6]],
+                               [36.0, 18.013889, 12.024685, 6.053924], rtol=1e-6)
+    fields = ['mean_ic', 'std_ic', 'effective_n', 'ic_hac_se', 'ic_lower', 'ic_upper']
+    for h in (1, 2, 3, 6):
+        plain = compute_signal_ic_summary(dated.loc[dated.horizon == h],
+                                          ewma_span=rows.at[h, 'ewma_span']).summary.iloc[0]
+        np.testing.assert_allclose(rows.loc[h, fields].to_numpy(dtype=float),
+                                   plain[fields].to_numpy(dtype=float), rtol=1e-12, atol=1e-12)
+        assert rows.at[h, 'inference'] == plain.inference
+    assert rows.at[6, 'inference'] == 'insufficient_dates'
+    unscaled = compute_signal_ic_summary(dated.loc[dated.horizon == 6], ewma_span=36)
+    assert unscaled.summary.iloc[0].inference == 'ok'
+    for settings in ({}, {'rolling_span': 12}):
+        with pytest.raises(ValueError):
+            compute_signal_ic_summary(dated, scale_ewma_span_by_horizon=True, **settings)
+    for horizon in (0, 2.5):
+        with pytest.raises(ValueError, match=str(horizon)):
+            compute_signal_ic_summary(_dated([0.1, -0.2, 0.3]).assign(horizon=horizon),
+                                      ewma_span=36, scale_ewma_span_by_horizon=True)
 
 
 @pytest.mark.parametrize(('values', 'settings', 'status', 'n', 'mean', 'std', 'hit'), [

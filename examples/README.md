@@ -95,11 +95,11 @@ run_local(Locals.EXPORT, output_path='reports', ewma_span=24, rolling_span=24, w
 
 | PDF pages | Question | Report |
 |---|---|---|
-| 1 | Does the score predict returns after factor adjustment? | Mean rank IC for raw, market-adjusted and market-plus-bond residual returns over 1, 2, 3 and 6 quarters. The paired panel shows the change from raw on identical assets, with pointwise 95% HAC intervals. |
-| 2 | How sensitive is the result to the chosen history? | Full-history, rolling and EWMA means for both scores and a 1-, 2- and 4-quarter lookback sweep for momentum. |
-| 3 | When does the signal work and how broad is the comparison? | Realised one-quarter IC over time and counts of eligible assets with raw and complete adjusted returns. |
-| 4 | How consistently does the score predict raw returns? | Rank and Pearson IC by horizon, with date counts, IC-IR, annualised IC-IR, t-statistic and positive hit rate. |
-| 5–8 | How do returns and predictive slopes vary across scores and assets? | Native QIS plots for both signals show returns by score quintile, pooled regression statistics, and the distribution of per-asset slopes by market-exposure group and horizon. |
+| 1–3 | Does the score predict returns after factor adjustment? | An overview grid of the mean rank IC of both scores by target and horizon, for raw, market-adjusted and market-plus-bond residual returns over 1, 2, 3 and 6 quarters. Then one page per score with the horizon panels, where the paired panel shows the change from raw on identical assets with pointwise 95% HAC intervals, the dated IC and the stability table. |
+| 4 | How sensitive is the result to the chosen history? | Full-history, rolling and EWMA means for both scores and a 1-, 2- and 4-quarter lookback sweep for momentum. |
+| 5 | When does the signal work and how broad is the comparison? | Realised one-quarter IC over time and counts of eligible assets with raw and complete adjusted returns. |
+| 6 | How consistently does the score predict raw returns? | Rank and Pearson IC by horizon, with date counts, IC-IR, annualised IC-IR, t-statistic and positive hit rate. |
+| 7–10 | How do returns and predictive slopes vary across scores and assets? | Native QIS plots for both signals show returns by score quintile, pooled regression statistics, and the distribution of per-asset slopes by market-exposure group and horizon. |
 
 `signal_validation_tables.zip` includes forward targets and factor snapshot dates, all common,
 pairwise and available-raw IC series, observation weights, effective counts, interval statuses,

@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from examples.perfstats.signal_validation_reports import (
-    SIGNALS, horizon_report, native_score_reports, sensitivity_report, stability_report,
+    SIGNALS, native_score_reports, sensitivity_report, stability_report,
 )
 from examples.perfstats.yahoo_etf_signal_ic import (
     ASSETS, BENCHMARKS, FIRST_DECISION, HORIZONS, LAST_MONTH, dated_ics, formation_panel,
@@ -24,6 +24,7 @@ from examples.perfstats.yahoo_etf_signal_ic import (
 from qis.local_path import get_output_path
 from qis.perfstats.signal_ic import compute_signal_ic_summary
 from qis.perfstats.signal_ic_attribution import compute_beta_reuse_ic, decompose_rank_ic
+from qis.plots.derived.signal_ic_plot import SignalICMetric, plot_signal_ic_by_horizon
 
 
 TARGETS = {'raw': 'Raw', 'residual': 'SPY/TLT residual'}
@@ -74,6 +75,36 @@ def overview(common, ewma_span):
     ]
     for y, line in zip((.222, .169, .116), lines):
         fig.text(.07, y, line, fontsize=12)
+    return fig
+
+
+def horizon_page(common, ewma_span, warmup_periods):
+    """Plot the mean rank IC and the within-date change from raw, on identical ETFs."""
+    fig, axes = plt.subplots(2, 2, figsize=(12, 8), sharex=True, sharey='row')
+    options = dict(labels=TARGETS, colors=[COLORS[target] for target in TARGETS],
+                   horizon_unit='months')
+    # Draw the legend panel last, so its headroom spans the shared limits of its row.
+    for row, column in [(0, 1), (1, 0), (1, 1), (0, 0)]:
+        signal = list(SIGNALS)[column]
+        plot_signal_ic_by_horizon(
+            common.query('signal == @signal'),
+            metric=SignalICMetric.IC if row == 0 else SignalICMetric.DIFFERENCE,
+            show_legend=(row, column) == (0, 0), title=SIGNALS[signal] if row == 0 else None,
+            ax=axes[row, column], **options)
+    for ax in axes[0]:
+        ax.set_xlabel('')
+    for ax in axes[:, 1]:
+        ax.set_ylabel('')
+    axes[0, 0].set_ylabel('Mean rank IC')
+    axes[1, 0].set_ylabel('Adjusted IC minus raw IC')
+    fig.suptitle('How much predictive power survives factor adjustment?', fontsize=18)
+    as_of = common.as_of.iloc[0]
+    fig.text(0.5, 0.925, f'Eight ETFs through {as_of:%B %Y}  |  '
+             f'Common sample, EWMA span {ewma_span:g} valid dates', ha='center', fontsize=11)
+    fig.text(0.5, 0.025, 'Bars show pointwise 95% HAC intervals. '
+             f'Inference requires {warmup_periods} effective dates and estimable variance.',
+             ha='center', fontsize=10)
+    fig.subplots_adjust(left=0.09, right=0.97, bottom=0.12, top=0.85, hspace=0.18, wspace=0.09)
     return fig
 
 
@@ -222,8 +253,7 @@ def export_factsheet(daily, output_dir, *, ewma_span=36, rolling_span=36, warmup
     pages = [
         (overview(common, ewma_span), 'Yahoo Finance adjusted closes, December 2007 to December '
          '2025. First formation 31 December 2010. SPY and TLT supply the two benchmark returns.'),
-        (horizon_report(common, ewma_span, warmup_periods, horizons=HORIZONS, targets=TARGETS,
-                        unit='months', universe='Eight ETFs'),
+        (horizon_page(common, ewma_span, warmup_periods),
          'Paired change is residual rank IC minus raw rank IC on the same ETFs at each date. '
          'Intervals use Bartlett HAC with up to three lags.'),
         (reuse_page(reuse, ewma_span),

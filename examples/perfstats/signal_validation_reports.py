@@ -26,6 +26,7 @@ from qis.perfstats.signal_ic import compute_signal_ic_summary
 from qis.plots.derived.signal_diagnostics_plot import (
     plot_signal_diagnostics, plot_signal_diagnostics_beta_boxplot,
 )
+from qis.plots.derived.signal_ic_plot import generate_signal_ic_factsheet
 
 
 HORIZONS = (1, 2, 3, 6)
@@ -38,41 +39,6 @@ COLORS = ('#254c77', '#b45520', '#007a72', '#784889')
 class Locals(Enum):
     SHOW = 1
     EXPORT = 2
-
-
-def horizon_report(common, ewma_span, warmup_periods, *, horizons=HORIZONS, targets=TARGETS,
-                   unit='quarters', universe='Ten synthetic assets'):
-    """Plot the mean rank IC and the within-date change from raw, on identical assets."""
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8), sharex=True, sharey='row')
-    for (signal, label), column in zip(SIGNALS.items(), axes.T):
-        for ax, metric, lower, upper in (
-                (column[0], 'mean_ic', 'ic_lower', 'ic_upper'),
-                (column[1], 'mean_ic_minus_reference', 'difference_lower', 'difference_upper')):
-            for i, (target, target_label) in enumerate(targets.items()):
-                if metric == 'mean_ic_minus_reference' and target == 'raw':
-                    continue
-                rows = common.query("signal == @signal and target == @target").sort_values(
-                    'horizon')
-                x = rows.horizon + (i - 1) * 0.09
-                ax.plot(x, rows[metric], 'o-', color=COLORS[i], label=target_label)
-                ax.vlines(x, rows[lower], rows[upper], color=COLORS[i], linewidth=1.6)
-            ax.axhline(0, color='0.5', linewidth=0.8)
-            ax.grid(axis='y', alpha=0.22)
-        column[0].set_title(label)
-        column[1].set(xlabel=f'Forward horizon ({unit})', xticks=horizons)
-    axes[0, 0].set_ylabel('Mean rank IC')
-    axes[1, 0].set_ylabel('Adjusted IC minus raw IC')
-    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc='upper center', ncol=3,
-               bbox_to_anchor=(0.5, 0.915), frameon=False)
-    fig.suptitle('How much predictive power survives factor adjustment?', fontsize=18)
-    as_of = common.as_of.iloc[0]
-    fig.text(0.5, 0.925, f'{universe} through {as_of:%B %Y}  |  '
-             f'Common sample, EWMA span {ewma_span:g} valid dates', ha='center', fontsize=11)
-    fig.text(0.5, 0.025, 'Bars show pointwise 95% HAC intervals. '
-             f'Inference requires {warmup_periods} effective dates and estimable variance.',
-             ha='center', fontsize=10)
-    fig.subplots_adjust(left=0.09, right=0.97, bottom=0.12, top=0.82, hspace=0.18, wspace=0.09)
-    return fig
 
 
 def sensitivity_report(summary, lookbacks, ewma_span, rolling_span, *, horizons=HORIZONS,
@@ -220,8 +186,12 @@ def run_local(local: Locals, *, output_path=None, ewma_span: float = 24,
                      .summary.assign(lookback=lookback))
     lookbacks = pd.concat(sweep, ignore_index=True)
     diagnostics, tables = native_reports(quarterly, low_beta)
-    figures = [horizon_report(ewma.summary.query("sample == 'common'"), ewma_span, warmup_periods),
-               sensitivity_report(summary, lookbacks, ewma_span, rolling_span),
+    footnote = ('Bars show pointwise 95% HAC intervals. '
+                f'Inference requires {warmup_periods} effective dates and estimable variance.')
+    matched = generate_signal_ic_factsheet(
+        ewma, decision_target='factor_adjusted', signal_labels=SIGNALS, target_labels=TARGETS,
+        colors=COLORS, horizon_unit='quarters', title='Ten synthetic assets', footnote=footnote)
+    figures = [*matched, sensitivity_report(summary, lookbacks, ewma_span, rolling_span),
                dated_report(ewma.dated), stability_report(tables), *diagnostics]
     try:
         if local is Locals.SHOW:

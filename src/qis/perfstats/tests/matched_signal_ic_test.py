@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 
 from qis.perfstats.signal_diagnostics import compute_ic_timeseries, estimate_signal_diagnostics
 from qis.perfstats.signal_ic import compute_matched_signal_ic, compute_signal_ic_summary
@@ -184,6 +185,107 @@ def test_single_arbitrary_reference_and_empty_input():
     empty = compute_matched_signal_ic(frame.iloc[:0], **args)
     assert empty.empty and empty.columns.tolist() == result.columns.tolist()
     assert compute_signal_ic_summary(empty).summary.empty
+
+
+SIGNALS, TARGETS = ['value', 'quality'], ['raw', 'hedged']
+
+
+def _thirty_windows():
+    """30 monthly windows of 12 assets with correlated scores and two special windows."""
+    rng = np.random.default_rng(20261201)
+    dates = pd.date_range('2021-01-31', periods=31, freq='ME')
+    rows = []
+    for start, end in zip(dates[:-1], dates[1:]):
+        value = rng.normal(size=12)
+        quality = 0.6 * value + 0.8 * rng.normal(size=12)  # correlated scores
+        raw = 0.02 * value - 0.01 * quality + 0.05 * rng.normal(size=12)
+        hedged = raw - 0.01 * rng.normal(size=12)
+        rows += [(1, start, end, f'a{i:02d}', True, value[i], quality[i], raw[i], hedged[i])
+                 for i in range(12)]
+    panel = pd.DataFrame(rows, columns=['horizon', 'formation_date', 'realisation_date', 'asset',
+                                        'eligible', *SIGNALS, *TARGETS])
+    panel.loc[panel.asset.eq('a11'), 'eligible'] = False  # never investable
+    panel.loc[panel.asset.eq('a00') & (panel.formation_date < dates[5]), 'hedged'] = np.nan
+    panel.loc[panel.formation_date.eq(dates[7]), 'value'] = 1.0  # constant score
+    two = panel.formation_date.eq(dates[9])  # two score levels
+    panel.loc[two, 'value'] = np.where(panel.loc[two, 'asset'] < 'a06', 0.0, 1.0)
+    common_names = panel[panel.eligible & panel[[*SIGNALS, *TARGETS]].notna().all(axis=1)]
+    return dates, panel, common_names
+
+
+def test_slopes_against_direct_regressions():
+    dates, panel, names = _thirty_windows()
+    args = dict(signals=SIGNALS, targets=TARGETS, reference_target='raw')
+    dated = compute_matched_signal_ic(panel, slopes=True, **args)
+    assert dated.columns[-3:].tolist() == ['ic_minus_reference', 'slope', 'joint_slope']
+    pearson = compute_matched_signal_ic(panel, method='pearson', **args)
+    pearson = pearson.loc[pearson['sample'] == 'common'].set_index(
+        ['formation_date', 'signal', 'target']).ic
+    common = dated.loc[dated['sample'] == 'common']
+    compared = 0
+    for row in common.itertuples(index=False):
+        if pd.isna(row.slope):
+            continue
+        window = names.loc[names.formation_date == row.formation_date]
+        x, y = window[row.signal].to_numpy(), window[row.target].to_numpy()
+        assert row.slope == pytest.approx(stats.linregress(x, y).slope, abs=1e-10, rel=0)
+        ratio = y.std(ddof=1) / x.std(ddof=1)
+        ic = pearson.loc[(row.formation_date, row.signal, row.target)]
+        assert row.slope == pytest.approx(ic * ratio, abs=1e-10, rel=0)
+        if row.formation_date == dates[7]:
+            assert pd.isna(row.joint_slope)
+        else:
+            design = np.column_stack([np.ones(len(window)), window[SIGNALS].to_numpy()])
+            joint = np.linalg.lstsq(design, y, rcond=None)[0][1 + SIGNALS.index(row.signal)]
+            assert row.joint_slope == pytest.approx(joint, abs=1e-9, rel=0)
+            assert abs(row.joint_slope - row.slope) > 1e-6
+        compared += 1
+    assert compared == 118
+    constant = common.loc[common.formation_date == dates[7]]
+    assert constant.loc[constant.signal == 'value', 'slope'].isna().all()
+    assert constant.joint_slope.isna().all() and len(constant) == 4
+    assert dated.loc[dated.status != 'ok', ['slope', 'joint_slope']].isna().all().all()
+
+    single = compute_matched_signal_ic(panel, signals=['quality'], targets=TARGETS,
+                                       reference_target='raw', slopes=True)
+    assert single.slope.notna().sum() > 0
+    pd.testing.assert_series_equal(single.joint_slope, single.slope, check_names=False,
+                                   check_exact=True)
+
+    doubled = compute_matched_signal_ic(panel.assign(double=2 * panel.value), slopes=True,
+                                        signals=['value', 'double'], targets=TARGETS,
+                                        reference_target='raw')
+    assert doubled.joint_slope.isna().all()
+    slopes = doubled.set_index(['formation_date', 'sample', 'target', 'signal']).slope.unstack()
+    defined = slopes.value.notna()
+    assert defined.sum() > 100
+    np.testing.assert_allclose(slopes.double[defined], slopes.value[defined] / 2, rtol=1e-12)
+
+
+def test_bucket_returns_against_qcut():
+    dates, panel, names = _thirty_windows()
+    dated = compute_matched_signal_ic(panel, signals=SIGNALS, targets=TARGETS,
+                                      reference_target='raw', n_quantiles=5)
+    columns = [f'quantile_{k}' for k in range(1, 6)] + ['quantile_spread']
+    assert dated.columns[-6:].tolist() == columns
+    common = dated.loc[dated['sample'] == 'common']
+    special = common.formation_date.isin(dates[[7, 9]]) & common.signal.eq('value')
+    compared = 0
+    for row in common.loc[~special].itertuples(index=False):
+        window = names.loc[names.formation_date == row.formation_date]
+        means = window.groupby(pd.qcut(window[row.signal], 5, labels=False))[row.target].mean()
+        buckets = [getattr(row, f'quantile_{k}') for k in range(1, 6)]
+        np.testing.assert_allclose(buckets, means.sort_index().to_numpy(), atol=1e-12, rtol=0)
+        assert row.quantile_spread == pytest.approx(buckets[4] - buckets[0], abs=1e-15, rel=0)
+        compared += 1
+    assert compared == 116
+    assert common.loc[special, columns].isna().all().all() and special.sum() == 4
+    assert common.loc[special & common.formation_date.eq(dates[9]), 'ic'].notna().all()
+    assert dated.loc[dated.status != 'ok', columns].isna().all().all()
+    for invalid in (1, 2.5, True, '5'):
+        with pytest.raises(ValueError):
+            compute_matched_signal_ic(panel, signals=SIGNALS, targets=TARGETS,
+                                      reference_target='raw', n_quantiles=invalid)
 
 
 @pytest.mark.parametrize('settings', [

@@ -972,6 +972,39 @@ for linear correlation. The default minimum is five assets. Inspect `n_assets` a
 to distinguish `insufficient_assets`, `constant_score` and `constant_target` from a measured
 IC of zero. The paired difference requires both same-date ICs to be defined.
 
+#### Dated slopes and bucket returns
+
+An IC is dimensionless. Two options of `compute_matched_signal_ic` add dated columns in
+return units after `ic_minus_reference`, computed on the names of the row's sample. Let
+$z_{i}$ be the score and $y_{i}$ the target of asset $i$ in one window and sample, with
+sample means $\bar z$ and $\bar y$. `slopes=True` adds
+
+$$
+b=\frac{\sum_i (z_i-\bar z)(y_i-\bar y)}{\sum_i (z_i-\bar z)^2},
+$$
+
+the coefficient of the score in the OLS of the target on that score with intercept, as
+`slope` in target units per score point. It equals the Pearson IC times $s(y)/s(z)$. The same
+option adds `joint_slope`, the coefficient of the score in the OLS of the target on all
+requested scores with intercept,
+$\hat\beta=(\tilde Z^\top\tilde Z)^{-1}\tilde Z^\top\tilde y$ with the centred score matrix
+$\tilde Z$ and centred target $\tilde y$. With one signal it equals `slope`. `joint_slope` is
+missing for every signal of a window and target when a requested score has a status other than
+`ok` there, or when the centred scores are collinear. `n_quantiles=n` adds `quantile_1` to
+`quantile_n`, the equal-weight mean target of the names in each score bucket, with bucket 1
+holding the lowest scores, and `quantile_spread`, `quantile_n` minus `quantile_1`. The buckets
+come from `qis.utils.quantile_buckets.compute_bucket_codes`, the one bucket rule of the
+library. When tied scores leave a bucket empty, the rule raises `EmptyQuantileBucketError` and
+the row reports missing values in all $n+1$ columns. Every optional column is missing on a row
+whose `status` is not `ok`. Scores are used as supplied, so standardise them across names for a
+slope per standard deviation of the score.
+
+`compute_signal_ic_summary(dated, extra_values=[...])` summarises each named dated column like
+the IC, on its own finite dates and with the same cutoff, weighting policy, span, warm-up, lags
+and level. For a column `name` it appends `mean_{name}`, `{name}_hac_se`, `{name}_lower`,
+`{name}_upper`, `{name}_pvalue` and `{name}_inference`, so `slope` gives `mean_slope` and its
+interval. The dated output gains no weight column for the extra values.
+
 #### Weight dated ICs and interpret the intervals
 
 `compute_signal_ic_summary` also accepts saved ICs. Its required columns are `horizon`,
@@ -1014,8 +1047,15 @@ number of selected dates minus one. `confidence_level=0.95` gives two-sided poin
 
 The same EWMA span implies a longer calendar memory at longer non-overlapping horizons. With
 monthly decisions, span 24 has a half-life of about 8.3 valid observations, or roughly 50 months
-at $h=6$. For a common calendar decay on regular, complete windows, use $\lambda_h=\lambda_1^h$
-and $S_h=(1+\lambda_h)/(1-\lambda_h)$ in separate horizon summaries.
+at $h=6$. For a common calendar decay on regular, complete windows, pass
+`scale_ewma_span_by_horizon=True`. Then `ewma_span` is the span $S_1$ at horizon 1, and a group
+at horizon $h$ uses $\lambda_h=\lambda_1^h$ with $\lambda_1=(S_1-1)/(S_1+1)$ and
+$S_h=(1+\lambda_h)/(1-\lambda_h)$ for its IC, its paired difference and every extra value. The
+summary column `ewma_span` reports $S_h$. The option requires `ewma_span` and positive integer
+horizons, and the caller guarantees that consecutive observations of a group are $h$ decision
+steps apart. The warm-up rule does not change, so a converted span at or below a positive
+warm-up yields no interval. With $S_1=36$, $S_h$ is 36.0, 18.0, 12.0 and 6.1 at horizons 1, 2,
+3 and 6, and under the default warm-up of 12 a horizon of four steps or more reports none.
 
 #### Real ETF comparison with SPY and TLT
 
@@ -1220,7 +1260,10 @@ in IC is inconclusive. A missing bond loading reduces average common breadth fro
 assets. At six quarters the effective count drops to 11.10 and the default warm-up withholds
 both intervals. Searching the example's lookbacks or horizons and then reporting the strongest
 cell introduces selection bias. Pointwise bounds describe each prespecified cell. Validate a
-selected specification on a subsequent, held-out period.
+selected specification on a subsequent, held-out period. The summary also reports `ic_pvalue`
+and `difference_pvalue`, the two-sided normal-reference p-values of the same HAC fits, and both
+are pointwise. For a claim over several cells, declare the family and adjust its p-values with
+`qis.perfstats.multiple_testing.adjust_pvalues`.
 
 Run the [saved-IC weighting example](https://github.com/ArturSepp/QuantInvestStrats/blob/main/examples/perfstats/signal_ic_summary.py)
 and the [forward signal report](https://github.com/ArturSepp/QuantInvestStrats/blob/main/examples/perfstats/forward_signal_report.py)
@@ -1233,6 +1276,23 @@ archive containing the underlying targets, dated ICs, weights, regression pairs 
 endpoint estimates. The
 [examples index](https://github.com/ArturSepp/QuantInvestStrats/blob/main/examples/README.md#perfstats--performance-metrics)
 lists the reports by question and page.
+
+The report layer `qis.plots.derived.signal_ic_plot` draws the tables of a `SignalICReport`.
+`plot_signal_ic_by_horizon` draws one line per target or signal through its estimates by
+horizon, with the interval as a vertical bar. `plot_signal_ic_grid` prints the estimates as a
+heatmap of signals or targets by horizon. `plot_signal_ic_page` draws one signal on a 2 by 2
+page with the paired change, the dated IC and a stability table. `generate_signal_ic_factsheet`
+returns an overview page and one page per signal for one sample of a report. Each function
+requires one row per drawn key and horizon, so filter the tables to one sample, one weighting
+policy and one group first. A grid cell carries `*` when both bounds are finite and the
+interval excludes zero strictly, `lower > 0` or `upper < 0`, `†` when the estimate has no
+interval, and `—` when the estimate is missing. The functions draw the numbers they receive and
+compute no statistic. The metrics `SignalICMetric.SLOPE`, `SignalICMetric.JOINT_SLOPE` and
+`SignalICMetric.QUANTILE_SPREAD` draw the summaries of the slope and bucket columns in basis
+points. `plot_signal_quantile_returns` draws the mean forward return of each score bucket, one
+line per horizon, and `plot_signal_return_page` puts both slopes, the bucket returns of one
+target and the top-minus-bottom spread on one page. The factsheet adds that page after the IC
+page of each signal when the summary has `mean_slope`.
 
 ## Implementation in qis
 
@@ -1262,7 +1322,9 @@ lists the reports by question and page.
 The estimators are in
 [signal_diagnostics.py](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/perfstats/signal_diagnostics.py)
 and the plots in
-[signal_diagnostics_plot.py](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/plots/derived/signal_diagnostics_plot.py).
+[signal_diagnostics_plot.py](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/plots/derived/signal_diagnostics_plot.py)
+and, for matched IC reports,
+[signal_ic_plot.py](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/plots/derived/signal_ic_plot.py).
 API pages: {doc}`estimate_signal_diagnostics <api/generated/qis.estimate_signal_diagnostics>`,
 {doc}`compute_ic_timeseries <api/generated/qis.compute_ic_timeseries>`,
 {doc}`estimate_ic_ir <api/generated/qis.estimate_ic_ir>`,
