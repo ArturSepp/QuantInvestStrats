@@ -121,6 +121,84 @@ def test_compute_portfolio_vol_lags_weights_and_honours_span() -> None:
         qis.compute_portfolio_vol(returns=returns_df, weights=weights_df, weight_lag=-1)
 
 
+@pytest.mark.parametrize('order', [[3, 2, 1, 0], [1, 3, 0, 2]])
+@pytest.mark.parametrize('annual_centered', [False, True])
+def test_compute_portfolio_vol_uses_dated_returns_and_lagged_weights(order, annual_centered):
+    dates = pd.date_range('2024-01-31', periods=4, freq='ME', tz='UTC', name='date')
+    returns = pd.DataFrame({'A': [.1, -.03, .02, -.01], 'B': [-.02, .04, .01, .03]}, index=dates)
+    weights = pd.DataFrame({'A': [.6, .8, .1, .5], 'B': [.4, .2, .9, .5]}, index=dates)
+    held = weights.shift().fillna(0.).to_numpy()
+    observations = returns.to_numpy()
+    mean_adj = qis.MeanAdjType.NONE
+    if annual_centered:
+        mean_adj = qis.MeanAdjType.EXPANDING
+        observations = observations - observations.cumsum(axis=0) / np.arange(1, 5)[:, None]
+    variance = pd.Series(_reference_path(observations, held, .5), index=dates)
+    if annual_centered:
+        variance *= 12
+    shuffled = weights.iloc[order]
+    actual = qis.compute_portfolio_vol(returns.iloc[[2, 0, 3, 1], ::-1], shuffled,
+                                       ewm_lambda=.5, is_return_vol=False,
+                                       mean_adj_type=mean_adj, annualize=annual_centered)
+    pd.testing.assert_series_equal(actual, variance.reindex(shuffled.index))
+
+
+@pytest.mark.parametrize('index', [
+    pd.Index([2, 0, 1]),
+    pd.DatetimeIndex(['2024-01-02', '2024-01-01', '2024-01-02']),
+    pd.DatetimeIndex(['2024-01-02', None, '2024-01-01']),
+])
+def test_compute_portfolio_vol_keeps_positional_inputs_when_dates_are_ambiguous(index):
+    returns = pd.DataFrame({'A': [.08, -.02, .04]}, index=index)
+    weights = pd.DataFrame({'A': [1., -.5, .25]}, index=index)
+    actual = qis.compute_portfolio_vol(returns, weights, ewm_lambda=.5, is_return_vol=False)
+    held = np.array([[0.], [1.], [-.5]])
+    expected = _reference_path(returns.to_numpy(), held, .5)
+    pd.testing.assert_series_equal(actual, pd.Series(expected, index=index))
+
+
+def test_var_functions_keep_chronological_history_before_a_shuffled_window():
+    dates = pd.bdate_range('2024-01-01', periods=5)
+    log_returns = np.array([0., .02, -.04, .01, .08])
+    prices = pd.DataFrame({'Asset': np.exp(np.cumsum(log_returns))}, index=dates)
+    weights = pd.DataFrame({'Asset': [1., .4, -.6, .8, 0.]}, index=dates)
+    shuffled = weights.iloc[[3, 0, 4, 2, 1]]
+    window = qis.TimePeriod(start=dates[1], end=dates[3])
+    # One asset: the correlated VaR, its standalone VaR and the total must coincide.
+    variance = _reference_path(log_returns[:, None], weights.to_numpy(), .5)
+    wanted = pd.Series(VAR99 * np.sqrt(variance), index=dates).reindex(dates[[3, 2, 1]])
+    correlated = qis.compute_portfolio_correlated_var_by_groups(
+        prices, shuffled, vol_span=3, time_period=window)
+    instruments, total = qis.compute_portfolio_independent_var_by_ac(
+        prices, shuffled, vol_span=3, time_period=window)
+    pd.testing.assert_frame_equal(correlated, wanted.to_frame('Total VAR'))
+    pd.testing.assert_frame_equal(instruments, wanted.to_frame('Asset'))
+    pd.testing.assert_series_equal(total, wanted)
+
+
+@pytest.mark.parametrize('order', [list(range(5)), [3, 0, 4, 2, 1]])
+@pytest.mark.parametrize('clipped', [False, True])
+def test_var_without_matching_groups_keeps_positional_total(order, clipped):
+    dates = pd.bdate_range('2024-01-01', periods=5)
+    log_returns = np.array([0., .02, -.04, .01, .08])
+    prices = pd.DataFrame({'Asset': np.exp(np.cumsum(log_returns))}, index=dates)
+    weights = pd.DataFrame({'Asset': [1., .4, -.6, .8, 0.]}, index=dates)
+    variance = _reference_path(log_returns[:, None], weights.to_numpy(), .5)
+    wanted = pd.DataFrame({'Asset': VAR99 * np.sqrt(variance)}, index=dates).iloc[order]
+    window = qis.TimePeriod(start=dates[1], end=dates[3]) if clipped else None
+    if clipped:
+        wanted = wanted.loc[wanted.index.isin(dates[1:4])]
+    groups = pd.Series({'Unheld': 'Other'})
+    instruments, total = qis.compute_portfolio_independent_var_by_ac(
+        prices, weights.iloc[order], group_data=groups, vol_span=3, time_period=window)
+    pd.testing.assert_frame_equal(instruments, wanted, check_freq=False)
+    # With no matching group the native total has positional rows, in instrument report order.
+    pd.testing.assert_frame_equal(total, wanted.set_axis(['Total'], axis=1).reset_index(drop=True))
+    correlated = qis.compute_portfolio_correlated_var_by_groups(
+        prices, weights.iloc[order], group_data=groups, vol_span=3, time_period=window)
+    pd.testing.assert_frame_equal(correlated, pd.DataFrame())
+
+
 def _synthetic_prices_and_switching_weights() -> tuple:
     """Three synthetic instruments with a downward weight switch in mid-sample.
 
