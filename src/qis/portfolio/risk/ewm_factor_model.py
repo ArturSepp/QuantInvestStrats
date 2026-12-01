@@ -181,8 +181,9 @@ def compute_portfolio_ewm_benchmark_betas(instrument_prices: pd.DataFrame,
     Instrument betas to all benchmarks jointly are EWM regressions of instrument log returns on
     benchmark log returns at ``freq_beta``, with a point-in-time mean adjustment seeded by the
     first observation. The portfolio beta to benchmark ``q`` on each beta date is
-    ``sum_i w_i * beta_iq`` over available instrument estimates, with the weights in force on
-    that date, selected as of it. A young instrument does not suppress other holdings' betas.
+    ``sum_i w_i * beta_iq`` over available instrument estimates. Each instrument-price date
+    uses the latest holdings on or before that date. Each beta date uses the most recent
+    such snapshot available by then. A young instrument does not suppress other holdings' betas.
     Partial coverage emits a warning: weights are not renormalised, and the unestimated
     holdings' returns remain in residual alpha rather than receiving an invented beta.
 
@@ -221,9 +222,9 @@ def compute_portfolio_ewm_benchmark_betas(instrument_prices: pd.DataFrame,
         factor: loadings.where(warmed_up)
         for factor, loadings in ewm_linear_model.loadings.items()
     }
-    weights = weights.reindex(index=instrument_prices.index, method='ffill')
-    # weights are aligned as of each beta date, so no off-grid date needs filling; a genuine zero
-    # beta (for example a portfolio fully in cash) is kept rather than replaced by the last one
+    # Ascending order makes forward-fill select historical holdings on the instrument-price grid.
+    weights = weights.sort_index().reindex(index=instrument_prices.index, method='ffill')
+    # Aggregate these snapshots on the beta grid, preserving a genuine zero beta for cash.
     benchmark_betas = _aggregate_available_benchmark_betas(
         loadings=ewm_linear_model.loadings, weights=weights)
     if time_period is not None:

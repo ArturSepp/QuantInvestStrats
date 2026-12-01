@@ -49,6 +49,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Holdings-based benchmark beta and attribution now select the latest holdings on or before
+  each instrument-price date even when the holdings arrive in reverse or shuffled order.
 - `compute_fx_liquidity` avoids a pandas 2.2 concatenation warning when a cash event
   schedule or ledger payment table is empty.
 - Instrument periodic returns retain the opening price baseline on unique increasing dates.

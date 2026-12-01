@@ -19,6 +19,47 @@ def _monthly_prices():
     return prices, benchmark
 
 
+@pytest.mark.parametrize('wrapped', [False, True], ids=['helper', 'portfolio'])
+@pytest.mark.parametrize('order', [[0, 1, 2], [2, 1, 0], [1, 0, 2]],
+                         ids=['ascending', 'descending', 'shuffled'])
+def test_benchmark_beta_uses_holdings_in_force_on_each_date(wrapped, order):
+    prices, benchmark = _monthly_prices()
+    dates = prices.index
+    # The cash trade at month-end 22 follows that month's final price by one day.
+    # It enters the price snapshots in month 23 and the lagged attribution in month 24.
+    price_dates = dates.to_list()
+    price_dates[22] -= pd.Timedelta(days=1)
+    prices.index = benchmark.index = pd.DatetimeIndex(price_dates)
+    weights = pd.DataFrame({'High': [.2, .8, 0.], 'Low': 0.},
+                           index=[dates[7], dates[13] - pd.Timedelta(days=1), dates[22]])
+    weights = weights.iloc[order]
+    original = weights.copy(deep=True)
+    nav = prices['Low'].rename('Portfolio')
+    if wrapped:
+        portfolio = qis.PortfolioData(nav=nav, prices=prices, weights=weights,
+                                      units=prices * 0., instrument_pnl=prices * 0.)
+        beta = portfolio.compute_portfolio_benchmark_betas(
+            benchmark, freq_beta='ME', factor_beta_span=3)
+        attribution = portfolio.compute_portfolio_benchmark_attribution(
+            benchmark, freq_beta='ME', factor_beta_span=3)
+    else:
+        beta = qis.compute_portfolio_ewm_benchmark_betas(
+            prices, weights, benchmark, freq_beta='ME', factor_beta_span=3)
+        attribution = qis.compute_portfolio_benchmark_ewm_beta_alpha_attribution(
+            prices, weights, benchmark, nav, freq_beta='ME', factor_beta_span=3)
+
+    # High has twice the benchmark log return. Take the preceding month's beta for attribution.
+    expected = pd.Series(np.nan, index=dates, name='Benchmark')
+    expected.iloc[7:13] = .4
+    expected.iloc[13:23] = 1.6
+    expected.iloc[23:] = 0.
+    market = expected.shift() * benchmark['Benchmark'].set_axis(dates).pct_change(fill_method=None)
+    alpha = nav.set_axis(dates).pct_change(fill_method=None) - market
+    pd.testing.assert_frame_equal(beta, expected.to_frame())
+    pd.testing.assert_frame_equal(attribution, pd.DataFrame({'Benchmark': market, 'Alpha': alpha}))
+    pd.testing.assert_frame_equal(weights, original)
+
+
 def test_month_end_opening_allocation_is_available_for_lagged_alpha():
     prices, benchmark = _monthly_prices()
     index = prices.index
