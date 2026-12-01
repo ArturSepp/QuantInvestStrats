@@ -51,7 +51,8 @@ The chapter's main messages:
    volatilities, and when $\beta\neq1$ it contains a beta-mismatch term as well as residual risk.
 5. The attribution applies the beta estimated at $t-1$ to the benchmark return over $(t-1,t]$,
    so it is point in time. Its residual is booked as `Alpha`.
-6. A rebalance changes holdings-weighted beta immediately. This accounts for the current long,
+6. Holdings-weighted beta reflects a rebalance once the new positions enter the
+   instrument-price history used by the report. This accounts for the current long,
    short and leveraged positions of dynamic allocation and CTA strategies; a NAV regression
    averages the exposures carried during its estimation history. Instrument betas warm up for
    one span of returns, with no assumed initial portfolio beta of one.
@@ -418,8 +419,9 @@ linear in it. Hence $\Gamma_t^{-1}C_t$ of a fixed linear combination of instrume
 combination of their betas. $\square$
 
 Both conditions are approximations. Weighted log returns are not the portfolio log return (see
-[Notation and conventions](notation_and_conventions.md)), and after a rebalance the holdings-based
-beta moves at once while a beta estimated from the NAV would adjust over the EWMA memory.
+[Notation and conventions](notation_and_conventions.md)). A new set of holdings changes the
+reported exposure as soon as those weights enter the sum. A beta estimated from the NAV
+adjusts over the EWMA memory.
 
 > **Insight.** Holdings-weighted beta answers: "What benchmark exposure do the positions held
 > now imply?" A dynamic strategy can cut risk, increase leverage or reverse a futures position
@@ -438,9 +440,12 @@ hard rolling window. The separate
 [model-layer NAV regressions](model_layer_attribution.md#holdings-exposure-versus-model-layer-nav-regression)
 answer what the realised layer return histories explain.
 
-The weights entering the sum are those in force on each beta date, selected as of that date (the
-last weight row at or before it), so a calendar month-end that falls on a weekend uses the
-Friday weights. Benchmark-beta reporting sums the contributions of held instruments whose
+Each instrument-price date uses the latest holdings row dated on or before it. Each beta
+date then uses the most recent of those snapshots. For example, if Friday is the last
+price date before a Sunday month-end, the report uses the holdings in force on Friday.
+A Saturday move to cash first enters a snapshot on the next instrument-price date.
+
+Benchmark-beta reporting sums the contributions of held instruments whose
 betas are finite and warmed up, at their actual weights, without renormalising the covered
 holdings. A young instrument therefore does not erase the mature holdings' exposure history.
 Partial coverage emits a warning identifying the affected dates, instruments and maximum
@@ -453,10 +458,9 @@ portfolio beta remains missing. A missing weight means the instrument is not hel
 zero exposure, for example a portfolio fully in cash, is reported as zero. Until the handbook
 follow-up, weights were matched to beta dates exactly, zero
 betas were treated as holidays and replaced by the previous value, and the warm-up showed zero.
-`PortfolioData.compute_portfolio_benchmark_betas` passes native-date realised weights through
-`PortfolioData.get_weights(freq=None)` before selecting weights as of each beta date. It does
-not first sample them on Wednesdays: that would delay an off-Wednesday opening allocation or
-rebalance and could turn an invested portfolio's opening beta into a spurious zero.
+`PortfolioData.compute_portfolio_benchmark_betas` uses `PortfolioData.get_weights(freq=None)`
+to pass native-date realised weights to the beta helper. Sampling them on Wednesdays first
+would delay an off-Wednesday opening allocation or rebalance.
 
 `qis.compute_ewm_beta_alpha_forecast` is the one-factor estimator for return series. With the
 default `mean_adj_type=MeanAdjType.NONE` it uses second moments about zero, so for a benchmark
