@@ -69,6 +69,12 @@ SYNTHETIC_FACTSHEETS = {
     )
 }
 
+# These runners use the configured output directory unless given an explicit path.
+PLOT_OUTPUTS = {
+    EXAMPLES_DIR / 'plots/dual_axis_figure.py': ('PLOT', 'test_price_report_*.pdf'),
+    EXAMPLES_DIR / 'portfolios/optimal_leverage.py': ('ONE_FACTOR_PLOTS', 'beta_target_0.00.PNG'),
+}
+
 # aliases an example may bind the top-level package to; only the plain one is checked, since
 # the others alias submodules whose contents are internal and free to change
 QIS_ALIAS = 'qis'
@@ -329,7 +335,16 @@ def test_offline_example_runs(path: Path,
                                  else os.pathsep.join((str(REPO_ROOT), python_path)))
     module = '.'.join(('examples', *path.relative_to(EXAMPLES_DIR).with_suffix('').parts))
     command = [sys.executable, '-m', module]
-    if frequency is not None:
+    plot_output = PLOT_OUTPUTS.get(path)
+    if plot_output is not None:
+        mode, output_pattern = plot_output
+        command = [
+            sys.executable, '-c',
+            'import importlib, sys; example = importlib.import_module(sys.argv[1]); '
+            'example.run_local(local=example.Locals[sys.argv[2]], output_path=sys.argv[3])',
+            module, mode, str(tmp_path),
+        ]
+    elif frequency is not None:
         command = [
             sys.executable, '-c',
             'import sys; from qis.tests.test_examples import _run_synthetic_factsheet; '
@@ -361,6 +376,10 @@ def test_offline_example_runs(path: Path,
     if is_article_builder:
         assert output.read_bytes(), "Temporary article HTML is empty"
         assert article.read_bytes() == article_before, "Tracked article HTML was modified"
+    if plot_output is not None:
+        files = list(tmp_path.glob(output_pattern))
+        assert len(files) == 1
+        assert files[0].stat().st_size > 0
     if frequency is not None:
         pdfs = list(tmp_path.glob('*.pdf'))
         assert len(pdfs) == 3
