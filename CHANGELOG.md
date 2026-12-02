@@ -7,8 +7,41 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- `qis.perfstats.forward_return_targets` provides `compute_forward_return_targets` and
+  `ForwardReturnAdjustment` for raw and factor-adjusted holding-period returns with signed
+  exposures frozen at formation. `ForwardTargetStatus` records availability by asset and window.
+- `qis.perfstats.signal_ic` provides `compute_matched_signal_ic` for comparing scores on
+  matched assets and `compute_signal_ic_summary` for full-history, rolling and EWMA estimates
+  through a realisation cutoff. `SignalICReport` includes dated weights and pointwise HAC
+  intervals for both the IC and its paired change. `ICStatus` and `ICInferenceStatus`
+  distinguish coverage, dispersion and warm-up outcomes. The summary reports the pointwise
+  two-sided p-values of those HAC fits as `ic_pvalue` and `difference_pvalue`.
+- `qis.perfstats.signal_ic_attribution` provides `compute_beta_reuse_ic`, which tests whether
+  sharing a fitted loading between a negative-loading score and its hedge changes the rank IC
+  by comparing same-fold and disjoint-fold hedges. The function requires finite returns on a
+  complete native grid. `compute_cross_fit_ic` runs the same control on fold scores and fold
+  adjustments that the caller fits, for changing universes and any loading estimator, and
+  `compute_beta_reuse_ic` now calls it. `decompose_rank_ic` splits a weighted mean rank IC into persistent
+  and within-asset components on a fixed or a varying basket.
+- `qis.plots.derived.signal_ic_plot` draws matched IC reports from `SignalICReport` tables with
+  `plot_signal_ic_by_horizon`, `plot_signal_ic_grid`, `plot_signal_ic_page` and
+  `generate_signal_ic_factsheet`, and the functions compute no statistic. The metrics
+  `SignalICMetric.SLOPE`, `JOINT_SLOPE` and `QUANTILE_SPREAD` draw slopes and bucket-return
+  spreads in basis points, and `plot_signal_quantile_returns` and `plot_signal_return_page`
+  add a page of slopes and bucket returns per signal to the factsheet.
+- `compute_matched_signal_ic` takes `slopes=True` for dated single-score and joint OLS slopes,
+  and `n_quantiles` for equal-weight mean returns by score bucket and their top-minus-bottom
+  spread. `compute_signal_ic_summary` takes `extra_values` to summarise such dated columns like
+  the IC, and `scale_ewma_span_by_horizon=True` to state `ewma_span` at horizon 1 with one
+  calendar decay across horizons. The defaults leave both outputs unchanged.
+
 ### Changed
 
+- Multi-strategy factsheets compute monthly expanding and rolling inference paths when the
+  pairwise charts are requested. The overview still reports all fixed-window estimates and
+  Holm-adjusted p-values. Paired charts reuse their reporting calendar across rolling windows.
 - `to_finite_np` avoids JIT startup for ordinary one- and two-dimensional float64
   arrays with Python float fill values, including converted pandas inputs.
   First grouped long/short exposure reads can use that Python path; direct compiled
@@ -16,6 +49,12 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Holdings-based benchmark beta and attribution now select the latest holdings on or before
+  each instrument-price date even when the holdings arrive in reverse or shuffled order.
+- `compute_portfolio_vol` now processes out-of-order returns and weights chronologically
+  on unique, nonmissing timestamps. Grouped VaR calculations on chronological prices also
+  handle out-of-order weights. When no category matches, the undiversified total now
+  respects the requested reporting window.
 - `compute_fx_liquidity` avoids a pandas 2.2 concatenation warning when a cash event
   schedule or ledger payment table is empty.
 - Instrument periodic returns retain the opening price baseline on unique increasing dates.

@@ -77,6 +77,34 @@ def limit_weights_to_max_var_limit(weights: np.ndarray,
     return weights1
 
 
+def _align_risk_inputs(
+    weights: pd.DataFrame, returns: pd.DataFrame
+) -> Tuple[pd.DataFrame, pd.DataFrame, Optional[pd.DatetimeIndex]]:
+    """Align the panels and retain their reporting order if the recursion needs a date sort."""
+    weights, returns = weights.align(returns, join='inner')
+    dates = weights.index
+    if (isinstance(dates, pd.DatetimeIndex) and not dates.is_monotonic_increasing
+            and dates.is_unique and not dates.hasnans):
+        chronological = dates.sort_values()
+        return weights.reindex(chronological), returns.reindex(chronological), dates
+    return weights, returns, None
+
+
+def _risk_output(data: Union[pd.Series, pd.DataFrame],
+                 reporting_dates: Optional[pd.DatetimeIndex],
+                 time_period: Optional[da.TimePeriod] = None) -> Union[pd.Series, pd.DataFrame]:
+    """Apply the requested window on the calculation grid, then restore reporting order."""
+    if not isinstance(data.index, pd.DatetimeIndex):
+        return data
+    if time_period is not None:
+        data = time_period.locate(data)
+        if reporting_dates is not None:
+            reporting_dates = reporting_dates[reporting_dates.isin(data.index)]
+    if reporting_dates is not None:
+        data = data.reindex(reporting_dates)
+    return data
+
+
 def compute_portfolio_vol(returns: pd.DataFrame,
                           weights: pd.DataFrame,
                           span: Union[int, np.ndarray] = None,
@@ -117,13 +145,16 @@ def compute_portfolio_vol(returns: pd.DataFrame,
         annualize: Whether to annualize: the variance is multiplied by the annualisation
             factor, so the volatility scales by its square root.
         annualization_factor: Factor for annualizing (inferred from the index if None).
+            Supply it explicitly if reordering loses frequency metadata needed for inference.
         nan_backfill: Forwarded to the optional mean adjustment. It has no effect, because
             missing returns are set to zero before the mean adjustment and the recursion.
         weight_lag: Number of rows by which the weights are lagged before they meet the
             covariance (default 1).
 
     Returns:
-        Time series of portfolio volatility or variance on the common index.
+        Time series of portfolio volatility or variance on the common index. Unique
+        timestamps without missing dates are evaluated chronologically and returned in
+        the order of the aligned weights.
 
     Raises:
         ValueError: If ``weight_lag`` is negative, which would pair each covariance with
@@ -131,8 +162,7 @@ def compute_portfolio_vol(returns: pd.DataFrame,
     """
     if weight_lag < 0:
         raise ValueError(f"weight_lag must be non-negative, got {weight_lag}")
-    # align index and columns
-    weights, returns = weights.align(other=returns, join='inner')
+    weights, returns, reporting_dates = _align_risk_inputs(weights, returns)
     if weight_lag != 0:
         weights = weights.shift(weight_lag)
 
@@ -166,7 +196,7 @@ def compute_portfolio_vol(returns: pd.DataFrame,
 
     portfolio_vol = pd.Series(data=portfolio_vol, index=weights.index)
 
-    return portfolio_vol
+    return _risk_output(portfolio_vol, reporting_dates)
 
 
 def _to_recursion_returns(returns: pd.DataFrame,
@@ -319,7 +349,7 @@ def compute_portfolio_correlated_var_by_groups(
     """
     returns = ret.to_returns(prices=prices, freq=freq, is_log_returns=True)
 
-    weights, returns = weights.align(other=returns, join='inner')
+    weights, returns, reporting_dates = _align_risk_inputs(weights, returns)
 
     if lookthrough_matrix is not None:
         ac_exposures_dict = split_grouped_data(
@@ -349,9 +379,7 @@ def compute_portfolio_correlated_var_by_groups(
                                                    weight_lag=0)
     portfolio_vars = pd.DataFrame.from_dict(portfolio_vars, orient='columns')
     portfolio_vars = VAR99*portfolio_vars
-    if time_period is not None:
-        portfolio_vars = time_period.locate(portfolio_vars)
-    return portfolio_vars
+    return _risk_output(portfolio_vars, reporting_dates, time_period)
 
 
 def compute_portfolio_independent_var_by_ac(
@@ -393,7 +421,7 @@ def compute_portfolio_independent_var_by_ac(
         total as a Series when ``group_data`` is None), as decimal fractions of NAV per period.
     """
     returns = ret.to_returns(prices=prices, freq=freq, is_log_returns=True)
-    weights, returns = weights.align(other=returns, join='inner')
+    weights, returns, reporting_dates = _align_risk_inputs(weights, returns)
 
     ewm_lambda = 0.94 if vol_span is None else 1.0 - 2.0 / (vol_span + 1.0)
     returns_np = _to_recursion_returns(returns=returns,
@@ -422,7 +450,13 @@ def compute_portfolio_independent_var_by_ac(
     else:
         ac_vars = instrument_vars.sum(axis=1)
 
-    if time_period is not None:
-        instrument_vars = time_period.locate(instrument_vars)
-        ac_vars = time_period.locate(ac_vars)
-    return instrument_vars, ac_vars
+    dates = instrument_vars.index
+    if (isinstance(ac_vars.index, pd.RangeIndex) and not ac_vars.empty
+            and isinstance(dates, pd.DatetimeIndex) and dates.is_monotonic_increasing
+            and dates.is_unique and (reporting_dates is not None or time_period is not None)):
+        # With no matching group, the total has one positional row per calculation date.
+        ac_vars = _risk_output(ac_vars.set_axis(dates), reporting_dates, time_period)
+        ac_vars = ac_vars.reset_index(drop=True)
+    else:
+        ac_vars = _risk_output(ac_vars, reporting_dates, time_period)
+    return _risk_output(instrument_vars, reporting_dates, time_period), ac_vars

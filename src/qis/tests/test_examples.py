@@ -42,6 +42,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
+from unittest.mock import patch
 import pytest
 # qis / project
 import qis
@@ -58,6 +59,22 @@ pytestmark = pytest.mark.skipif(
 # integration tests exercise those workflows separately with replaced download boundaries.
 NETWORK_MARKERS = ('yfinance', 'yf.', 'bbg_fetch', 'pandas_datareader', 'blpapi')
 
+# These reports import their Yahoo loader, so scanning their own source misses the download.
+# Keep their full rendering coverage by explicitly selecting their existing synthetic modes.
+SYNTHETIC_FACTSHEETS = {
+    EXAMPLES_DIR / 'factsheets' / name for name in (
+        'multi_assets_reporting_frequencies.py',
+        'multi_strategy_reporting_frequencies.py',
+        'strategy_benchmark_reporting_frequencies.py',
+    )
+}
+
+# These runners use the configured output directory unless given an explicit path.
+PLOT_OUTPUTS = {
+    EXAMPLES_DIR / 'plots/dual_axis_figure.py': ('PLOT', 'test_price_report_*.pdf'),
+    EXAMPLES_DIR / 'portfolios/optimal_leverage.py': ('ONE_FACTOR_PLOTS', 'beta_target_0.00.PNG'),
+}
+
 # aliases an example may bind the top-level package to; only the plain one is checked, since
 # the others alias submodules whose contents are internal and free to change
 QIS_ALIAS = 'qis'
@@ -72,14 +89,25 @@ def _example_files() -> List[Path]:
 
 def _is_offline(path: Path) -> bool:
     """True when the example reaches no data vendor and can be executed here."""
+    if path in SYNTHETIC_FACTSHEETS:
+        return True
     source = path.read_text(encoding='utf-8', errors='ignore')
     return not any(marker in source for marker in NETWORK_MARKERS)
 
 
 EXAMPLE_FILES = _example_files()
-OFFLINE_EXAMPLE_FILES = [path for path in EXAMPLE_FILES if _is_offline(path)]
 EXAMPLE_IDS = [str(path.relative_to(EXAMPLES_DIR)) for path in EXAMPLE_FILES]
-OFFLINE_IDS = [str(path.relative_to(EXAMPLES_DIR)) for path in OFFLINE_EXAMPLE_FILES]
+
+
+def _offline_cases():
+    """Give each factsheet reporting frequency its own subprocess and deadline."""
+    for path in EXAMPLE_FILES:
+        label = str(path.relative_to(EXAMPLES_DIR))
+        if path in SYNTHETIC_FACTSHEETS:
+            for frequency in qis.ReportingFrequency:
+                yield pytest.param(path, frequency.name, id=f'{label}-{frequency.name.lower()}')
+        elif _is_offline(path):
+            yield pytest.param(path, None, id=label)
 
 
 def test_examples_are_found() -> None:
@@ -249,8 +277,49 @@ def _missing_optional_dependency(stderr: str) -> Optional[str]:
     return None
 
 
-@pytest.mark.parametrize('path', OFFLINE_EXAMPLE_FILES, ids=OFFLINE_IDS)
+def _run_synthetic_factsheet(module: str, output_path: str, frequency: str) -> None:
+    """Render both report spans at one frequency without attempting a vendor download."""
+    provider = importlib.import_module('examples.factsheets.strategy_reporting_frequencies')
+    with patch.object(
+            provider, 'fetch_universe_data',
+            side_effect=AssertionError('factsheet tests must not download prices')) as fetch:
+        example = importlib.import_module(module)
+        with patch.object(example, 'REPORTING_FREQUENCIES', (qis.ReportingFrequency[frequency],)):
+            example.run_local(local=example.Locals.SYNTHETIC, output_path=output_path)
+    # The loader catches download errors and falls back to synthetic data. Raising alone
+    # would therefore let an attempted download pass; check the recorded call afterwards.
+    fetch.assert_not_called()
+
+
+@pytest.mark.parametrize('attempt_download', [False, True])
+def test_run_synthetic_factsheet_detects_caught_download(attempt_download, monkeypatch, tmp_path):
+    """A caught download error must not make the offline guard silently succeed."""
+    module = 'examples.factsheets.strategy_benchmark_reporting_frequencies'
+    example = importlib.import_module(module)
+    provider = importlib.import_module('examples.factsheets.strategy_reporting_frequencies')
+    frequency = qis.ReportingFrequency.MONTHLY
+
+    def run_local(local, output_path):
+        assert local is example.Locals.SYNTHETIC
+        assert output_path == str(tmp_path)
+        assert example.REPORTING_FREQUENCIES == (frequency,)
+        if attempt_download:
+            try:
+                provider.fetch_universe_data()
+            except AssertionError:
+                pass
+
+    monkeypatch.setattr(example, 'run_local', run_local)
+    if attempt_download:
+        with pytest.raises(AssertionError, match='fetch_universe_data'):
+            _run_synthetic_factsheet(module, str(tmp_path), frequency.name)
+    else:
+        _run_synthetic_factsheet(module, str(tmp_path), frequency.name)
+
+
+@pytest.mark.parametrize(('path', 'frequency'), tuple(_offline_cases()))
 def test_offline_example_runs(path: Path,
+                              frequency: Optional[str],
                               tmp_path: Path,
                               ) -> None:
     """
@@ -266,6 +335,22 @@ def test_offline_example_runs(path: Path,
                                  else os.pathsep.join((str(REPO_ROOT), python_path)))
     module = '.'.join(('examples', *path.relative_to(EXAMPLES_DIR).with_suffix('').parts))
     command = [sys.executable, '-m', module]
+    plot_output = PLOT_OUTPUTS.get(path)
+    if plot_output is not None:
+        mode, output_pattern = plot_output
+        command = [
+            sys.executable, '-c',
+            'import importlib, sys; example = importlib.import_module(sys.argv[1]); '
+            'example.run_local(local=example.Locals[sys.argv[2]], output_path=sys.argv[3])',
+            module, mode, str(tmp_path),
+        ]
+    elif frequency is not None:
+        command = [
+            sys.executable, '-c',
+            'import sys; from qis.tests.test_examples import _run_synthetic_factsheet; '
+            '_run_synthetic_factsheet(sys.argv[1], sys.argv[2], sys.argv[3])',
+            module, str(tmp_path), frequency,
+        ]
     # The all-weather article builder writes post.html beside its script, so changing cwd
     # does not redirect it. Consequently, its test can pass while modifying the tracked
     # article, and that unrelated change could accidentally enter a later commit.
@@ -291,3 +376,19 @@ def test_offline_example_runs(path: Path,
     if is_article_builder:
         assert output.read_bytes(), "Temporary article HTML is empty"
         assert article.read_bytes() == article_before, "Tracked article HTML was modified"
+    if plot_output is not None:
+        files = list(tmp_path.glob(output_pattern))
+        assert len(files) == 1
+        assert files[0].stat().st_size > 0
+    if frequency is not None:
+        pdfs = list(tmp_path.glob('*.pdf'))
+        assert len(pdfs) == 3
+        assert all(pdf.stat().st_size > 0 for pdf in pdfs)
+        pages = 0
+        for window in ('long', 'short'):
+            report, = tmp_path.glob(f'*_{frequency.lower()}_{window}_*.pdf')
+            count = len(re.findall(rb'/Type\s*/Page\b', report.read_bytes()))
+            assert count > 0, report.name
+            pages += count
+        combined, = tmp_path.glob('*_all_reporting_frequencies_*.pdf')
+        assert len(re.findall(rb'/Type\s*/Page\b', combined.read_bytes())) == pages
