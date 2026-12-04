@@ -1101,6 +1101,13 @@ each asset. A constant score or target gives an undefined IC. The paired differe
 the same dates for both targets. An asset-specific IC can reflect both common market
 movements and changes specific to that asset.
 
+Pass `slopes=True` to fit an intercept and a predictive slope on the same dates. The slope
+is in forward target units per original score point for either IC method. A varying score
+against an exactly constant return gives `slope=0` and `slope_status="ok"`.
+For coverage, start with `n_windows` through the realisation cutoff. Of the `n_eligible`
+windows, `n_missing_score` lack a finite score in the requested family. Of the remaining
+windows, `n_missing_target` lack a required return. The final `n_dates` enter both estimates.
+
 In this example, higher-scoring assets outperform their peers on every date. For each
 individual asset, returns fall as its score rises. The two ICs therefore have opposite signs.
 
@@ -1123,10 +1130,11 @@ windows = windows.rename_axis(["formation_date", "asset"]).reset_index()
 windows["realisation_date"] = windows.formation_date + pd.offsets.MonthEnd()
 windows["eligible"], windows["horizon"] = True, 1
 ic_spec = dict(signals=["score"], targets=["raw"], reference_target="raw")
-asset_ic = compute_per_asset_ic(windows, min_dates=3, **ic_spec)
-cross_ic = compute_matched_signal_ic(windows, min_obs_per_date=3, **ic_spec)
+asset_ic = compute_per_asset_ic(windows, min_dates=3, slopes=True, **ic_spec)
+cross_ic = compute_matched_signal_ic(windows, min_obs_per_date=3, slopes=True, **ic_spec)
 parts = decompose_signal_covariance(score_panel, return_panel)
 assert np.allclose(asset_ic.ic, -1) and np.allclose(cross_ic.ic, 1)
+assert np.allclose(asset_ic.slope, -0.01) and np.allclose(cross_ic.slope, 0.01)
 assert np.allclose(compute_dated_ic_dispersion(cross_ic).null_std, 1 / np.sqrt(2))
 assert np.isclose(parts.pooled, parts.persistent + parts.common + parts.within)
 pages = generate_signal_ic_factsheet(compute_signal_ic_summary(cross_ic),
@@ -1504,6 +1512,30 @@ page of each signal when the summary has `mean_slope`. Pass `per_asset_ic` for t
 sample and realisation cutoff to add boxplots of the per-asset correlations by target and
 horizon. The caption identifies full-history, equal-date weighting even when the dated
 summary uses EWMA. Each box labels the number of assets with a defined IC.
+
+For a **Total and asset-group page**, use `compute_grouped_asset_ic` from
+`qis.perfstats.grouped_asset_ic`. The matched dated cross-sectional IC ranks peers at
+one decision. The grouped page reports each asset's time-series IC across its own matched
+dates and its intercept-fitted OLS beta on the original score. A score that is constant
+through time can rank peers at formation while leaving both own-asset estimates undefined.
+
+Supply the classification known at formation, the score and target families, the realised
+cutoff and any caller scope keys. With static classes, Total contains the union of their
+asset rows, including unclassified assets. When a class changes, Total keeps one full
+history for the asset. Each class fits its own subset of windows and applies the same
+minimum-date rule. A mover may qualify in more than one class. Each defined asset estimate
+has equal weight in a box. The two counts can differ when a varying score predicts a
+constant target, which gives zero beta and an undefined IC.
+
+Call `result.page(signal=..., target=..., horizon=..., sample='common',
+target_unit=..., horizon_unit=...)` to select a cell. The slope axis uses the supplied
+target unit per score point, with no annualisation or unit conversion. Pass that page to
+`plot_grouped_asset_ic_page` in `qis.plots.derived.grouped_asset_ic`. Export its
+`assets`, `distributions` and `manifest` tables together. Join on `page_id` and
+`population_id` to recover each box's membership, counts, quartiles and 1.5-IQR whiskers.
+Groups with one to three defined estimates show individual points. Empty cells retain
+their coverage. The [offline example](../examples/perfstats/signal_validation_reports.py)
+includes both axes and writes the three page tables into its CSV archive.
 
 ## Implementation in qis
 

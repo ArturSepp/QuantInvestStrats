@@ -63,16 +63,21 @@ def synthetic_inputs():
     return decisions, observed, adjustments, quarterly, -loadings.market
 
 
-def dated_ic_for_lookback(targets, quarterly, low_beta, lookback):
-    """Join formation scores to completed windows and return the matched rank ICs by date."""
+def observations_for_lookback(targets, quarterly, low_beta, lookback):
+    """Join the formation scores to completed windows for both IC axes."""
     momentum = quarterly.rolling(lookback).sum()
     scores = momentum.rename_axis(index='formation_date', columns='asset').stack().rename(
         'momentum').reset_index()
     scores['low_beta'] = scores.asset.map(low_beta)
     # All lookbacks start on the same date, after four observed quarters.
     scores['eligible'] = scores.formation_date >= quarterly.index[4]
-    panel = targets.merge(scores, on=['formation_date', 'asset'], how='left',
-                          validate='many_to_one')
+    return targets.merge(scores, on=['formation_date', 'asset'], how='left',
+                         validate='many_to_one')
+
+
+def dated_ic_for_lookback(targets, quarterly, low_beta, lookback):
+    """Compute matched rank ICs across the assets of each window."""
+    panel = observations_for_lookback(targets, quarterly, low_beta, lookback)
     return compute_matched_signal_ic(
         panel, signals=['low_beta', 'momentum'], targets=['raw', 'market_adjusted',
                                                          'factor_adjusted'],

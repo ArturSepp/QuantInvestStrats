@@ -9,6 +9,8 @@ Signal formation and forward-return construction are upstream.
 """
 from dataclasses import dataclass
 from enum import Enum
+from hashlib import sha256
+import json
 from typing import Callable, Optional, Sequence
 
 import numpy as np
@@ -116,6 +118,23 @@ def _ols_slope(score: np.ndarray, outcome: np.ndarray) -> float:
     return float(np.dot(centred, _center_outcome(outcome)) / np.dot(centred, centred))
 
 
+def _per_asset_slope(score: np.ndarray, outcome: np.ndarray, status: ICStatus) -> tuple[float, str]:
+    """Fit the matched slope and distinguish a defined flat return from an undefined IC."""
+    if status not in _SLOPE_STATUSES:
+        return np.nan, status.value
+    # Exact binary rescaling keeps centred dot products in range across score/return units.
+    _, x_exp = np.frexp(np.max(np.abs(score)))
+    _, y_exp = np.frexp(np.max(np.abs(outcome)))
+    x, y = np.ldexp(score, -x_exp), np.ldexp(outcome, -y_exp)
+    # An intercept absorbs translations. Remove large common levels before taking means.
+    scaled = _ols_slope(x - x[0], y - y[0])
+    with np.errstate(over='ignore'):
+        slope = np.ldexp(scaled, y_exp - x_exp)
+    if not np.isfinite(slope):
+        return np.nan, 'nonfinite_slope'
+    return float(slope), ICStatus.OK.value
+
+
 def _joint_slopes(scores: dict, outcomes: dict, estimates: dict) -> dict:
     """Score coefficients of the OLS of each outcome on all scores, with intercept.
 
@@ -165,7 +184,8 @@ def _matched_panel(observations, signals, targets, reference_target, group_by, f
     window_keys = [*group_by, 'horizon', 'formation_date', 'realisation_date']
     required = [*window_keys, 'asset', 'eligible', *signals, *targets]
     if (not observations.columns.is_unique or len(set(required)) != len(required)
-            or set(group_by).intersection([*fields, *_SUMMARY_FIELDS, 'weight', 'paired_weight'])):
+            or set(group_by).intersection([*fields, *_SUMMARY_FIELDS, 'weight', 'paired_weight',
+                                           'ic_scope_id', 'ic_window_id', 'ic_panel_id'])):
         raise ValueError('input column names and group identifiers must be distinct')
     missing = set(required).difference(observations.columns)
     if missing:
@@ -195,21 +215,48 @@ def _matched_panel(observations, signals, targets, reference_target, group_by, f
     return panel, samples, signals, group_by
 
 
+def _window_ids(panel, samples, signals, group_by):
+    """Identify each sample's source window independently of asset order and future data."""
+    keys = [*group_by, 'horizon', 'formation_date', 'realisation_date']
+    windows = panel.groupby(keys, observed=True, dropna=False).indices
+    records = []
+    for sample, targets in samples.items():
+        columns = [*keys, 'asset', 'eligible', *sorted(signals), *sorted(targets)]
+        schema = repr((tuple(keys), tuple(sorted(signals)), tuple(sorted(targets)))).encode()
+        hashed = pd.util.hash_pandas_object(panel[columns], index=False).to_numpy()
+        for key, positions in windows.items():
+            rows = np.sort(hashed[positions]).astype('<u8', copy=False)
+            window_id = sha256(schema + rows.tobytes()).hexdigest()
+            scope = repr(tuple(zip(group_by, key[:len(group_by)])))
+            records.append((*key, sample, scope, window_id))
+    return pd.DataFrame.from_records(records, columns=[*keys, 'sample', 'ic_scope_id',
+                                                       'ic_window_id'])
+
+
+def _history_id(windows):
+    """Combine window fingerprints for a single scope, sample, horizon and realised cutoff."""
+    return sha256(''.join(sorted(windows)).encode('ascii')).hexdigest()
+
+
 def _matched_samples(window, signals, samples):
-    """Yield the same eligible score and target pairs whichever axis is correlated."""
+    """Yield matched pairs and successive coverage counts from the same selection masks."""
     scores = {name: window[name].to_numpy() for name in signals}
     outcomes = {name: window[name].to_numpy() for name in samples['common']}
-    eligible = window['eligible'].eq(True).to_numpy(dtype=bool, na_value=False)
+    scored = window['eligible'].eq(True).to_numpy(dtype=bool, na_value=False)
+    n_eligible = int(np.count_nonzero(scored))
     for score in scores.values():
-        eligible = eligible & np.isfinite(score)
+        scored = scored & np.isfinite(score)
+    n_scored = int(np.count_nonzero(scored))
     finite = {name: np.isfinite(outcome) for name, outcome in outcomes.items()}
     for sample, sample_targets in samples.items():
-        mask = eligible.copy()
+        mask = scored.copy()
         for target in sample_targets:
             mask &= finite[target]
         matched = {name: outcomes[name][mask] for name in sample_targets}
         selected = {signal: scores[signal][mask] for signal in signals}
-        yield sample, selected, matched
+        coverage = (len(window), n_eligible, n_eligible - n_scored,
+                    n_scored - len(matched[sample_targets[0]]))
+        yield sample, selected, matched, coverage
 
 
 def compute_matched_signal_ic(
@@ -239,7 +286,8 @@ def compute_matched_signal_ic(
         signals: Distinct numeric formation-score columns.
         targets: Distinct numeric forward-outcome columns, including the reference.
         reference_target: Target used for paired comparisons within each sample.
-        group_by: Additional identifiers such as fund. Each group has its own cross-section.
+        group_by: Additional identifiers such as fund, taxonomy or run ID. Each combination
+            has its own cross-section and is included in the persisted window identity.
         min_obs_per_date: Minimum number of distinct matched assets, at least two.
         method: 'spearman' uses average ranks for ties. 'pearson' uses the supplied values.
         slopes: Add slope, the coefficient of the score in the OLS of the target on that
@@ -252,7 +300,8 @@ def compute_matched_signal_ic(
             integer of at least two.
 
     Returns:
-        Dated rows with window keys, sample, signal, target, method, reference_target,
+        Dated rows with window keys, ic_scope_id, ic_window_id, sample, signal, target,
+        method, reference_target,
         n_assets, ic, status and ic_minus_reference. The difference requires two defined
         ICs on the same names and is missing on reference rows. Pass the table directly
         to compute_signal_ic_summary, using the same group_by to summarize each group.
@@ -286,7 +335,7 @@ def compute_matched_signal_ic(
     window_keys = [*group_by, 'horizon', 'formation_date', 'realisation_date']
     records = []
     for key, window in panel.groupby(window_keys, sort=True, observed=True, dropna=False):
-        for sample, selected, matched in _matched_samples(window, signals, samples):
+        for sample, selected, matched, _ in _matched_samples(window, signals, samples):
             reference_scale = np.abs(matched[reference_target]).max(initial=0.0)
             estimates = {signal: {name: _matched_ic(selected[signal], outcome, reference_scale,
                                                     min_obs_per_date, correlation)
@@ -313,7 +362,10 @@ def compute_matched_signal_ic(
                                   else [np.nan] * (n_quantiles + 1))
                     records.append((*key, sample, signal, target, method, reference_target,
                                     len(score), ic, status.value, difference, *added))
-    return pd.DataFrame.from_records(records, columns=[*window_keys, *fields])
+    dated = pd.DataFrame.from_records(records, columns=[*window_keys, *fields])
+    ids = _window_ids(panel, samples, signals, group_by)
+    dated = dated.merge(ids, on=[*window_keys, 'sample'], how='left', validate='many_to_one')
+    return dated[[*window_keys, 'ic_scope_id', 'ic_window_id', *fields]]
 
 
 def _realised_history(panel: pd.DataFrame, as_of):
@@ -330,6 +382,7 @@ def compute_per_asset_ic(
         observations: pd.DataFrame, *, signals: Sequence[str], targets: Sequence[str],
         reference_target: str, group_by: Sequence[str] = (), min_dates: int = 12,
         method: str = 'spearman', as_of: Optional[pd.Timestamp] = None,
+        slopes: bool = False,
 ) -> pd.DataFrame:
     """Correlate each asset's formation score and forward return across matched dates.
 
@@ -338,15 +391,26 @@ def compute_per_asset_ic(
         signals: Formation score columns. Every requested score must be finite.
         targets: Forward-return columns, in the caller's original return units.
         reference_target: Target used for pairwise samples and matched IC differences.
-        group_by: Optional group keys such as fund or sector.
+        group_by: The same scope keys as the dated IC, including any run or specification IDs.
         min_dates: Minimum usable dates per asset, at least two.
         method: Spearman (average ranks for ties) or Pearson, in lower case.
         as_of: Inclusive realisation cutoff, defaulting to the latest realisation.
+        slopes: Include the intercept-fitted OLS slope of the forward target on the
+            formation score, using the original units and the same matched dates as the IC.
+            The slope is in target units per score point, with equal date weights.
 
     Returns:
         One row per group, horizon, asset, sample, signal and target, with n_dates,
-        ic, status, ic_minus_reference, min_dates and as_of. Each usable date has equal
-        weight. The common, pairwise and available-reference masks follow the dated IC.
+        ic, status, ic_minus_reference, min_dates, as_of and the sample's ic_panel_id.
+        Each usable date has equal weight. The common, pairwise and available-reference
+        masks follow the dated IC. n_windows counts supplied asset windows realised through
+        as_of, n_eligible counts those eligible at formation, and n_missing_score counts
+        eligible windows with any nonfinite requested score. Among the remaining windows,
+        n_missing_target counts those missing any target required by the sample.
+        score_family and sample_targets are JSON arrays of those required column names.
+        Thus n_eligible = n_missing_score + n_missing_target + n_dates. With slopes=True,
+        slope_status is ok for a finite slope (including zero for an exactly constant
+        return on a varying score), insufficient_dates, constant_score or nonfinite_slope.
 
     Raises:
         ValueError: For invalid panel keys, method or minimum, or ambiguous asset dates.
@@ -357,8 +421,12 @@ def compute_per_asset_ic(
     correlation = _ic_correlation(method)
     fields = ['sample', 'signal', 'target', 'method', 'reference_target', 'n_dates', 'ic',
               'status', 'ic_minus_reference', 'min_dates', 'as_of']
+    extra = ['n_windows', 'n_eligible', 'n_missing_score', 'n_missing_target']
+    if slopes:
+        extra += ['slope', 'slope_status']
     panel, samples, signals, group_by = _matched_panel(
-        observations, signals, targets, reference_target, group_by, fields)
+        observations, signals, targets, reference_target, group_by,
+        [*fields, *extra, 'score_family', 'sample_targets'])
     panel, cutoff = _realised_history(panel, as_of)
     keys = [*group_by, 'horizon', 'asset']
     for date in ('formation_date', 'realisation_date'):
@@ -366,7 +434,7 @@ def compute_per_asset_ic(
             raise ValueError(f'duplicate {date} within an asset and horizon')
     records = []
     for key, history in panel.groupby(keys, observed=True, dropna=False):
-        for sample, scores, outcomes in _matched_samples(history, signals, samples):
+        for sample, scores, outcomes, coverage in _matched_samples(history, signals, samples):
             scale = np.abs(outcomes[reference_target]).max(initial=0.0)
             for signal, score in scores.items():
                 estimates = {target: _matched_ic(score, r, scale, min_dates, correlation,
@@ -375,9 +443,21 @@ def compute_per_asset_ic(
                 ref = estimates[reference_target][0]
                 for target, (ic, status) in estimates.items():
                     diff = np.nan if target == reference_target else ic - ref
+                    fit = _per_asset_slope(score, outcomes[target], status) if slopes else ()
                     records.append((*key, sample, signal, target, method, reference_target,
-                                    len(score), ic, status.value, diff, min_dates, cutoff))
-    return pd.DataFrame.from_records(records, columns=[*keys, *fields])
+                                    len(score), ic, status.value, diff, min_dates, cutoff,
+                                    *coverage, *fit))
+    result = pd.DataFrame.from_records(records, columns=[*keys, *fields, *extra])
+    ids = _window_ids(panel, samples, signals, group_by)
+    scope = [*group_by, 'horizon', 'sample']
+    histories = ids.groupby(scope, observed=True, dropna=False).agg(
+        ic_scope_id=('ic_scope_id', 'first'), ic_panel_id=('ic_window_id', _history_id))
+    result = result.merge(histories, on=scope, how='left', validate='many_to_one')
+    result['score_family'] = json.dumps(signals, ensure_ascii=False, default=str)
+    result['sample_targets'] = result['sample'].map(
+        {k: json.dumps(v, ensure_ascii=False, default=str) for k, v in samples.items()})
+    return result[[*keys, *fields, 'ic_scope_id', 'ic_panel_id',
+                   'score_family', 'sample_targets', *extra]]
 
 
 def compute_dated_ic_dispersion(dated_ic: pd.DataFrame, *, group_by: Sequence[str] = (),
@@ -587,7 +667,8 @@ def compute_signal_ic_summary(
         missing whenever the standard error is, and carry no family adjustment. The
         ewma_span column reports the span applied to the row. Each extra value appends
         mean_{name}, {name}_hac_se, {name}_lower, {name}_upper, {name}_pvalue and
-        {name}_inference after the other columns.
+        {name}_inference after the other columns. For dated input from compute_matched_signal_ic,
+        ic_panel_id identifies the realised source windows in each summary and dated slice.
 
     Raises:
         ValueError: For invalid settings, ambiguous columns, dates, metadata or groups,
@@ -614,9 +695,9 @@ def compute_signal_ic_summary(
         raise ValueError('group_by and extra_values must be sequences of column names')
     extra_values = tuple(extra_values)
     keys = [*group_by, *_GROUP_KEYS]
-    metadata = [name for name in ('method', 'reference_target') if name in dated_ic]
+    metadata = [name for name in ('method', 'reference_target', 'ic_scope_id') if name in dated_ic]
     reserved = {'weight', 'paired_weight', 'ic', 'ic_minus_reference', 'n_assets',
-                'realisation_date', *_SUMMARY_FIELDS}
+                'ic_panel_id', 'ic_window_id', 'realisation_date', *_SUMMARY_FIELDS}
     if (len(set(keys)) != len(keys) or reserved.intersection(keys)
             or not dated_ic.columns.is_unique):
         raise ValueError('expected distinct input columns and distinct group identifiers')
@@ -645,6 +726,11 @@ def compute_signal_ic_summary(
             dated[name] = values.to_numpy(dtype=float, na_value=np.nan)
     dated['weight'] = np.nan
     dated['paired_weight'] = np.nan
+    has_window_ids = 'ic_window_id' in dated
+    if has_window_ids:
+        if 'ic_scope_id' not in dated or dated[['ic_window_id', 'ic_scope_id']].isna().any().any():
+            raise ValueError('incomplete dated panel identity; recompute from the observations')
+        dated['ic_panel_id'] = pd.Series(index=dated.index, dtype='string')
     weighting = 'equal'
     if rolling_span is not None:
         weighting = 'rolling'
@@ -654,6 +740,9 @@ def compute_signal_ic_summary(
     records = []
     for group_key, group in dated.groupby(keys, sort=False, observed=True, dropna=False):
         row = dict(zip(keys, group_key))
+        if has_window_ids:
+            row['ic_panel_id'] = _history_id(group['ic_window_id'])
+            dated.loc[group.index, 'ic_panel_id'] = row['ic_panel_id']
         for name in metadata:
             if group[name].nunique(dropna=False) != 1:
                 raise ValueError(f'{name} must be constant within group {group_key}')
@@ -696,5 +785,7 @@ def compute_signal_ic_summary(
         records.append(row)
 
     columns = keys + list(_SUMMARY_FIELDS) + [name for name in metadata if name not in keys]
+    if has_window_ids:
+        columns.append('ic_panel_id')
     columns += [field.format(name) for name in extra_values for field in _EXTRA_FIELDS]
     return SignalICReport(dated=dated, summary=pd.DataFrame.from_records(records, columns=columns))

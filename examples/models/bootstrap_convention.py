@@ -109,12 +109,12 @@ def make_trending_returns(num_periods: int = NUM_DATA_INDEX,
     return drift + generator.normal(0.0, 0.01, num_periods)
 
 
-class LocalTest(Enum):
+class Locals(Enum):
     DRAW_FREQUENCY = 1      # how evenly each convention samples the source
     STATISTIC_BIAS = 2      # what that does to a reported mean return
 
 
-def run_local_test(local_test: LocalTest) -> None:
+def run_local(local: Locals) -> None:
 
     truncating = draw_truncating_indices(num_data_index=NUM_DATA_INDEX,
                                          num_samples=NUM_SAMPLES,
@@ -129,7 +129,7 @@ def run_local_test(local_test: LocalTest) -> None:
                                                  seed=SEED)
     decile = NUM_DATA_INDEX // 10
 
-    if local_test == LocalTest.DRAW_FREQUENCY:
+    if local == Locals.DRAW_FREQUENCY:
         print(f"relative draw frequency, {NUM_DATA_INDEX} observations, mean block {BLOCK_SIZE}, "
               f"{NUM_SAMPLES} draws (1.00 = uniform)\n")
         print(f"{'convention':14s}{'first obs':>12s}{'first decile':>14s}{'last decile':>13s}")
@@ -140,7 +140,7 @@ def run_local_test(local_test: LocalTest) -> None:
         print("\nTruncation is not neutral: a block can only ever run forwards, so the earliest "
               "observations\nare reachable as a block start and almost never as a continuation.")
 
-    elif local_test == LocalTest.STATISTIC_BIAS:
+    elif local == Locals.STATISTIC_BIAS:
         returns = make_trending_returns()
         source_mean = returns.mean()
         print(f"source series: {NUM_DATA_INDEX} periods, mean {source_mean * 1e4:.2f} bp, "
@@ -155,11 +155,11 @@ def run_local_test(local_test: LocalTest) -> None:
               "sample.\nNeither implementation reports which convention it used.")
 
     else:
-        raise ValueError(f"unknown case: {local_test!r}")
+        raise ValueError(f"unknown case: {local!r}")
 
 
 if __name__ == '__main__':
 
-    for case in LocalTest:
+    for case in Locals:
         print(f"\n===== {case.name} =====")
-        run_local_test(local_test=case)
+        run_local(local=case)

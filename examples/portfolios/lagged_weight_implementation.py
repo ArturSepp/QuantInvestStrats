@@ -34,7 +34,7 @@ REBALANCING_FREQ = 'ME'
 REBALANCING_COSTS = 0.0010  # fractional units: 10 bp
 
 
-class LocalTest(Enum):
+class Locals(Enum):
     ENTRY_DATES = 1  # where the lag puts the trade
     PERFORMANCE = 2  # what the delay costs
     RETURNS_UNCHANGED = 3  # what the lag does not touch
@@ -93,24 +93,24 @@ def backtest_at_lag(prices: pd.DataFrame,
                                             ticker=f"lag={lag}")
 
 
-def run_local_test(local_test: LocalTest) -> None:
+def run_local(local: Locals) -> None:
     """
     run one case.
 
     Args:
-        local_test: which case to run
+        local: which case to run
     """
     prices = fetch_prices()
     weights = compute_trend_weights(prices=prices)
 
-    if local_test == LocalTest.ENTRY_DATES:
+    if local == Locals.ENTRY_DATES:
         print(f"{len(weights.index)} monthly weight dates on a {len(prices.index)}-observation "
               f"business-day panel\n")
         print(f"{'lag':>5s}{'traded':>9s}{'dropped':>9s}{'calendar days weight -> trade':>32s}")
         for lag in LAGS:
             portfolio_data = backtest_at_lag(prices=prices, weights=weights, lag=lag)
             is_rebalancing = portfolio_data.is_rebalancing
-            traded_dates = is_rebalancing[is_rebalancing == True].index
+            traded_dates = is_rebalancing.index[is_rebalancing]
             gaps = (traded_dates - weights.index[:len(traded_dates)]).days
             print(f"{lag:5d}{len(traded_dates):9d}{len(weights.index) - len(traded_dates):9d}"
                   f"{f'{gaps.min()} to {gaps.max()}, median {int(np.median(gaps))}':>32s}")
@@ -121,7 +121,7 @@ def run_local_test(local_test: LocalTest) -> None:
               "tail weights whose traded date would fall past\nthe end of the price history; "
               "backtest_model_portfolio warns when it drops them.")
 
-    elif local_test == LocalTest.PERFORMANCE:
+    elif local == Locals.PERFORMANCE:
         navs, turnovers, costs = [], {}, {}
         for lag in LAGS:
             portfolio_data = backtest_at_lag(prices=prices, weights=weights, lag=lag)
@@ -157,7 +157,7 @@ def run_local_test(local_test: LocalTest) -> None:
                                    title='Monthly trend book at four implementation lags')
         plt.show()
 
-    elif local_test == LocalTest.RETURNS_UNCHANGED:
+    elif local == Locals.RETURNS_UNCHANGED:
         unlagged = backtest_at_lag(prices=prices, weights=weights, lag=0)
         print(f"{'lag':>5s}{'prices identical':>19s}{'instrument returns identical':>31s}")
         for lag in LAGS:
@@ -170,11 +170,11 @@ def run_local_test(local_test: LocalTest) -> None:
               "or\notherwise touch the price panel, so nothing an instrument earned moves with it.")
 
     else:
-        raise ValueError(f"unknown case: {local_test!r}")
+        raise ValueError(f"unknown case: {local!r}")
 
 
 if __name__ == '__main__':
 
-    for case in LocalTest:
+    for case in Locals:
         print(f"\n===== {case.name} =====")
-        run_local_test(local_test=case)
+        run_local(local=case)

@@ -32,7 +32,7 @@ REBALANCING_FREQ = 'QE'
 REBALANCING_COSTS = 0.0010  # fractional units: 10 bp
 
 
-class LocalTest(Enum):
+class Locals(Enum):
     CASH_RESIDUAL = 1  # what the static vector does on its own
     LIVE_UNIVERSE = 2  # the reallocated schedule
     PERFORMANCE = 3  # what the difference is worth
@@ -43,17 +43,17 @@ def fetch_prices() -> pd.DataFrame:
     return generate_synthetic_prices()[TICKERS]
 
 
-def run_local_test(local_test: LocalTest) -> None:
+def run_local(local: Locals) -> None:
     """
     run one case.
 
     Args:
-        local_test: which case to run
+        local: which case to run
     """
     prices = fetch_prices()
     inception = prices['SEQ_EM'].first_valid_index()
 
-    if local_test == LocalTest.CASH_RESIDUAL:
+    if local == Locals.CASH_RESIDUAL:
         print(f"panel {prices.index[0]:%d%b%Y} to {prices.index[-1]:%d%b%Y}, "
               f"SEQ_EM prices from {inception:%d%b%Y}\n")
         with warnings.catch_warnings(record=True) as caught:
@@ -67,7 +67,8 @@ def run_local_test(local_test: LocalTest) -> None:
         for warning in caught:
             print(f"warning: {warning.message}\n")
         is_rebalancing = portfolio_data.is_rebalancing
-        realised = portfolio_data.weights.loc[is_rebalancing[is_rebalancing == True].index, :]
+        rebalancing_dates = is_rebalancing.index[is_rebalancing]
+        realised = portfolio_data.weights.loc[rebalancing_dates, :]
         invested = realised.sum(axis=1)
         print(f"invested fraction at the rebalancings before SEQ_EM starts: "
               f"{invested.loc[:inception].min():.2f} to {invested.loc[:inception].max():.2f}")
@@ -76,7 +77,7 @@ def run_local_test(local_test: LocalTest) -> None:
         print("\nThe missing 25% is not an error: it is held as cash, accruing funding_rate, "
               "which\ndefaults to zero. Nothing in the output says so except this weight sum.")
 
-    elif local_test == LocalTest.LIVE_UNIVERSE:
+    elif local == Locals.LIVE_UNIVERSE:
         weights = qis.generate_static_weights_schedule(prices=prices,
                                                        weights=STATIC_WEIGHTS,
                                                        rebalancing_freq=REBALANCING_FREQ)
@@ -107,7 +108,7 @@ def run_local_test(local_test: LocalTest) -> None:
               f"{preserved.loc[:inception, :].sum(axis=1).iloc[0]:.2f} preserved, "
               f"{forced.loc[:inception, :].sum(axis=1).iloc[0]:.2f} forced to one")
 
-    elif local_test == LocalTest.PERFORMANCE:
+    elif local == Locals.PERFORMANCE:
         weights = qis.generate_static_weights_schedule(prices=prices,
                                                        weights=STATIC_WEIGHTS,
                                                        rebalancing_freq=REBALANCING_FREQ)
@@ -140,11 +141,11 @@ def run_local_test(local_test: LocalTest) -> None:
         plt.show()
 
     else:
-        raise ValueError(f"unknown case: {local_test!r}")
+        raise ValueError(f"unknown case: {local!r}")
 
 
 if __name__ == '__main__':
 
-    for case in LocalTest:
+    for case in Locals:
         print(f"\n===== {case.name} =====")
-        run_local_test(local_test=case)
+        run_local(local=case)

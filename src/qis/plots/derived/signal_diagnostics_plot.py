@@ -29,6 +29,7 @@ no ``ax`` and always return a Figure.
 """
 # built-in
 from __future__ import annotations
+from dataclasses import replace
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -38,6 +39,7 @@ from typing import Dict, List, Optional, Sequence, Tuple, Union
 from qis.perfstats.signal_diagnostics import (
     SignalDiagnosticsColumns,
     SignalDiagnosticsResult,
+    compute_per_asset_betas,
     estimate_signal_diagnostics,
 )
 from qis.plots.boxplot import df_boxplot_by_classification_var, plot_box
@@ -75,43 +77,6 @@ def _default_group_colors(group_order: List[str]) -> Dict[str, str]:
             int(rgba[0] * 255), int(rgba[1] * 255), int(rgba[2] * 255),
         )
     return colors
-
-
-def _compute_per_asset_betas_from_pairs(
-        pairs: pd.DataFrame,
-        min_obs_per_asset: int,
-) -> pd.DataFrame:
-    """Per-asset no-intercept β on (z, r_norm_univ) from a pairs DataFrame.
-
-    Inlined here to keep the plotting layer free of cross-module imports
-    on a small bit of arithmetic. Matches qis.compute_per_asset_betas
-    in semantics.
-
-    Args:
-        pairs: long-format DataFrame with at least the columns
-            ``asset``, ``group``, ``z``, ``r_norm_univ``.
-        min_obs_per_asset: Minimum (z, r) pair count per asset required
-            to report a β. Assets with fewer observations are dropped.
-
-    Returns:
-        DataFrame indexed positionally with columns
-        ``['asset', 'group', 'beta', 'n']``.
-    """
-    rows: List[Dict[str, object]] = []
-    for asset, sub in pairs.groupby('asset', sort=False):
-        sub = sub.dropna(subset=['z', 'r_norm_univ'])
-        n = len(sub)
-        if n < min_obs_per_asset:
-            continue
-        z = sub['z'].to_numpy(dtype=float)
-        y = sub['r_norm_univ'].to_numpy(dtype=float)
-        zz = float(z @ z)
-        if zz <= 0:
-            continue
-        beta = float(z @ y) / zz
-        group = sub['group'].iloc[0] if 'group' in sub.columns else None
-        rows.append({'asset': asset, 'group': group, 'beta': beta, 'n': n})
-    return pd.DataFrame(rows)
 
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -171,7 +136,7 @@ def plot_signal_diagnostics_boxplot(
     beta = stats[SignalDiagnosticsColumns.BETA.value]
     t_stat = stats[SignalDiagnosticsColumns.T_STAT.value]
     ic_p = stats[SignalDiagnosticsColumns.IC_PEARSON.value]
-    n_obs = stats[SignalDiagnosticsColumns.N.value]
+    n_obs = len(pairs)
     sig = _significance_marker(t_stat)
     if title is None:
         title = (f"{horizon} horizon{(' ' + sig) if sig else ''}\n"
@@ -255,12 +220,11 @@ def plot_signal_diagnostics_group_boxplot(
 ) -> Optional[plt.Figure]:
     """Per-group β distribution as boxplots, with regression t-stat annotation.
 
-    For each group, computes one β per asset (no-intercept regression of
+    For each group, computes one β per asset (regression of
     ``r_norm_univ`` on ``z`` from ``result.pairs[horizon]``) and plots
     the cross-asset β distribution as a box. The per-group regression
-    t-statistic from ``result.per_group`` is annotated above each box,
-    making this visually equivalent to the bar-chart view but using the
-    same boxplot aesthetic as the row above.
+    t-statistic from the separately pooled, within-group-normalised regression
+    is labelled above each box. The asset fits follow the result's intercept setting.
 
     Args:
         result: Output of ``estimate_signal_diagnostics``.
@@ -295,27 +259,30 @@ def plot_signal_diagnostics_group_boxplot(
                 ha='center', va='center', transform=ax.transAxes)
         return fig
 
-    per_asset = _compute_per_asset_betas_from_pairs(pairs, min_obs_per_asset)
+    per_asset = compute_per_asset_betas(replace(result, horizon_labels=[horizon]),
+                                        min_obs_per_asset=min_obs_per_asset,
+                                        fit_intercept=result.fit_intercept)
     per_asset = per_asset[per_asset['group'].notna()]
     if per_asset.empty:
         ax.text(0.5, 0.5,
-                f'No assets meet min_obs_per_asset={min_obs_per_asset}',
+                f'No eligible grouped asset betas (minimum {min_obs_per_asset} observations; '
+                f'longest paired history {pairs.groupby("asset").size().max()})',
                 ha='center', va='center', transform=ax.transAxes)
         return fig
 
-    # Order groups by result.group_order (filter to those actually present)
-    group_order = [g for g in (result.group_order or [])
-                   if g in per_asset['group'].values]
-    if not group_order:
-        group_order = sorted(per_asset['group'].dropna().unique().tolist())
+    group_order = result.group_order or sorted(per_asset['group'].unique())
 
     if group_colors is None:
         group_colors = _default_group_colors(group_order)
 
     colors = [group_colors.get(g, '#888888') for g in group_order]
 
+    if result.fit_intercept and ylabel == r'$\beta$ per asset (no-intercept)':
+        ylabel = r'$\beta$ per asset (with intercept)'
+    box_data = per_asset[['group', 'beta']].copy()
+    box_data['group'] = pd.Categorical(box_data['group'], categories=group_order, ordered=True)
     plot_box(
-        df=per_asset[['group', 'beta']],
+        df=box_data.sort_values('group'),
         x='group',
         y='beta',
         labels=group_order,
@@ -331,6 +298,9 @@ def plot_signal_diagnostics_group_boxplot(
         legend_loc=None,
         ax=ax,
     )
+    counts = per_asset['group'].value_counts()
+    ax.set_xticks(range(len(group_order)), [f'{g}\nn={counts.get(g, 0)}' for g in group_order],
+                  rotation=45)
 
     # Annotate per-group regression t-stat above each box. Pulls from
     # result.per_group rather than recomputing — the t-stat there is
@@ -355,7 +325,7 @@ def plot_signal_diagnostics_group_boxplot(
             anchor = top + 1.5 * iqr if iqr > 0 else top
             anchor = min(anchor + y_pad, y_max - y_pad)
             ax.text(i, anchor,
-                    f"t={t_stat:+.2f}{(' ' + sig) if sig else ''}",
+                    f"within-group pooled t={t_stat:+.2f}{(' ' + sig) if sig else ''}",
                     ha='center', va='bottom', fontsize=8)
     return fig
 
@@ -433,7 +403,8 @@ def plot_signal_diagnostics(
         ymins, ymaxs = [], []
         for j in range(n_cols):
             yl = axes[1, j].get_ylim()
-            ymins.append(yl[0]); ymaxs.append(yl[1])
+            ymins.append(yl[0])
+            ymaxs.append(yl[1])
         if ymins:
             y_lim = (min(ymins), max(ymaxs))
             for j in range(n_cols):
@@ -578,8 +549,6 @@ def plot_signal_diagnostics_beta_boxplot(
     Returns:
         Matplotlib Figure.
     """
-    from qis.perfstats.signal_diagnostics import compute_per_asset_betas
-
     result = estimate_signal_diagnostics(
         asset_returns_dict=asset_returns_dict,
         signal=signal,
@@ -590,7 +559,29 @@ def plot_signal_diagnostics_beta_boxplot(
     df = compute_per_asset_betas(
         result=result, min_obs_per_asset=min_obs_per_asset,
     )
+    return plot_per_asset_beta_table(df, min_obs_per_asset=min_obs_per_asset, hue=hue,
+                                     hue_display_label=hue_display_label, title=title,
+                                     figsize=figsize)
 
+
+def plot_per_asset_beta_table(df: pd.DataFrame, *, min_obs_per_asset: int = 12,
+                              hue: Optional[str] = 'asset_freq',
+                              hue_display_label: str = 'Asset returns sampling',
+                              title: Optional[str] = None,
+                              figsize: Tuple[float, float] = (12, 7)) -> plt.Figure:
+    """Render the already fitted native asset betas across horizons.
+
+    Args:
+        df: Output of compute_per_asset_betas.
+        min_obs_per_asset: Threshold used to compute df, displayed in the caption.
+        hue: Column for box colouring, or None for one box per horizon.
+        hue_display_label: Display label for the hue legend.
+        title: Optional figure title.
+        figsize: Figure dimensions in inches.
+
+    Returns:
+        The beta distribution figure, including a coverage message for an empty table.
+    """
     if title is None:
         title = (f"Per-asset β by horizon — pooled signal "
                  f"(min {min_obs_per_asset} obs)")

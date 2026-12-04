@@ -1,5 +1,6 @@
 """Drawn artists of the matched IC report layer, checked against hand-worked literals."""
 import functools
+from io import StringIO
 
 import matplotlib
 
@@ -363,3 +364,56 @@ def test_per_asset_factsheet_draws_matched_boxes_and_rejects_a_different_cutoff(
     with pytest.raises(ValueError, match='cutoff'):
         generate_signal_ic_factsheet(report, decision_target='hedged',
                                      per_asset_ic=table.assign(as_of=pd.Timestamp('2030-01-31')))
+
+
+def test_factsheet_checks_panel_identity_before_drawing(monkeypatch):
+    panel = _f4_observations().query("horizon == 1").assign(fund='A', run='October')
+    options = dict(signals=['s1'], targets=['raw'], reference_target='raw',
+                   group_by=['fund', 'run'])
+    cutoff = panel.realisation_date.sort_values().iloc[len(panel) // 2]
+    dated = compute_matched_signal_ic(panel, **options)
+    report = compute_signal_ic_summary(dated, group_by=options['group_by'], as_of=cutoff)
+
+    def histories(data):
+        return compute_per_asset_ic(data, **options, as_of=cutoff, min_dates=3)
+
+    # Reordered, explicitly cut observations still identify the same realised history.
+    earlier = panel.loc[panel.realisation_date <= cutoff].sample(frac=1, random_state=17)
+    figures = generate_signal_ic_factsheet(report, decision_target='raw',
+                                           per_asset_ic=histories(earlier))
+    assert len(figures) == 3
+    monkeypatch.setattr(plt, 'subplots', lambda *a, **kw: pytest.fail('rendered mismatched scope'))
+    for wrong in (panel.assign(fund='B'), panel.assign(run='November'),
+                  panel.assign(raw=-panel.raw), panel.loc[panel.asset != 'a0']):
+        with pytest.raises(ValueError, match='(identity|scope)'):
+            generate_signal_ic_factsheet(report, decision_target='raw',
+                                         per_asset_ic=histories(wrong))
+    other = compute_signal_ic_summary(compute_matched_signal_ic(panel.assign(fund='B'), **options),
+                                      group_by=options['group_by'], as_of=cutoff)
+    with pytest.raises(ValueError, match='(identity|scope)'):
+        generate_signal_ic_factsheet(SignalICReport(other.dated, report.summary),
+                                     decision_target='raw')
+
+
+def test_one_asset_ts_page_survives_unavailable_dated_ics():
+    panel = _f4_observations().query("asset == 'a0' and horizon == 1")
+    options = dict(signals=['s1'], targets=['raw'], reference_target='raw')
+    report = compute_signal_ic_summary(compute_matched_signal_ic(panel, **options))
+    assert report.summary.mean_ic.isna().all()
+    table = compute_per_asset_ic(panel, slopes=True, **options)
+    exported = pd.read_csv(StringIO(table.to_csv(index=False)))
+    figures = generate_signal_ic_factsheet(report, decision_target='raw', per_asset_ic=exported)
+    assert len(figures) == 3
+    assert 'n=1' in figures[-1].axes[0].get_xticklabels()[0].get_text()
+
+
+def test_archived_cs_tables_render_and_require_provenance_to_add_asset_histories():
+    options = dict(signals=['s1'], targets=['raw'], reference_target='raw')
+    panel = _f4_observations()
+    dated = compute_matched_signal_ic(panel, **options).drop(
+        columns=['ic_scope_id', 'ic_window_id'])
+    report = compute_signal_ic_summary(dated)
+    assert len(generate_signal_ic_factsheet(report, decision_target='raw')) == 2
+    with pytest.raises(ValueError, match='recompute'):
+        generate_signal_ic_factsheet(report, decision_target='raw',
+                                     per_asset_ic=compute_per_asset_ic(panel, **options))

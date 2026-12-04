@@ -9,7 +9,7 @@ w*_i = I_i b_i / sum_j I_j b_j, with b_i the static weight and I_i = 1 when ETF 
 TIP and GLD were launched after July 2002, so the all-weather portfolio starts with two ETFs.
 
 Each figure of the post is one call on the qis.MultiPortfolioData that holds the two backtests,
-or on one of its portfolios. Each case of LocalTest produces one figure and the tables behind it.
+or on one of its portfolios. Each case of Locals produces one figure and the tables behind it.
 
 Statistics use monthly returns: the Sharpe ratio is the compound return p.a. over the
 volatility with a zero risk-free rate, and regimes are quantiles of quarterly SPY returns.
@@ -65,7 +65,7 @@ SUB_PERIODS: Dict[str, qis.TimePeriod] = {
 }
 
 
-class LocalTest(Enum):
+class Locals(Enum):
     PORTFOLIOS = 1  # section 1: the two backtests and the weights of the live universe
     PERFORMANCE = 2  # section 2: which one did better
     ANNUAL_RETURNS = 3  # section 3: in which years
@@ -159,12 +159,12 @@ def report_table(table: pd.DataFrame, name: str, decimals: int = 4) -> None:
     table.to_csv(f"{name}.csv")
 
 
-def run_local_test(local_test: LocalTest) -> None:
+def run_local(local: Locals) -> None:
     """
     produce the figure and the tables of one section of the post in the working directory.
 
     Args:
-        local_test: which section to produce
+        local: which section to produce
     """
     prices = fetch_prices()
     portfolios = build_portfolios(prices=prices)
@@ -179,7 +179,7 @@ def run_local_test(local_test: LocalTest) -> None:
     ]
 
     with sns.axes_style('darkgrid'):
-        if local_test == LocalTest.PORTFOLIOS:
+        if local == Locals.PORTFOLIOS:
             print(
                 f"prices: {prices.index[0]:%Y-%m-%d} to {prices.index[-1]:%Y-%m-%d}, "
                 f"shape={prices.shape}"
@@ -206,7 +206,7 @@ def run_local_test(local_test: LocalTest) -> None:
             )
             fig.savefig('aw6040_fig0_weights.png', dpi=150)
 
-        elif local_test == LocalTest.PERFORMANCE:
+        elif local == Locals.PERFORMANCE:
             fig, axs = plt.subplots(2, 1, figsize=(12, 9), constrained_layout=True)
             portfolios.plot_nav(regime_benchmark=BENCHMARK, perf_params=PERF_PARAMS, ax=axs[0])
             portfolios.plot_drawdowns(regime_benchmark=BENCHMARK, ax=axs[1])
@@ -234,7 +234,7 @@ def run_local_test(local_test: LocalTest) -> None:
                     name=f"table_performance_{label.replace(' ', '_').lower()}",
                 )
 
-        elif local_test == LocalTest.ANNUAL_RETURNS:
+        elif local == Locals.ANNUAL_RETURNS:
             fig, ax = plt.subplots(1, 1, figsize=(14, 3.5), constrained_layout=True)
             portfolios.plot_periodic_returns(title='Calendar-year returns', ax=ax)
             fig.savefig('aw6040_fig2_annual_returns.png', dpi=150)
@@ -253,7 +253,7 @@ def run_local_test(local_test: LocalTest) -> None:
                 f"the first and the last of them incomplete: {ahead}"
             )
 
-        elif local_test == LocalTest.REGIMES:
+        elif local == Locals.REGIMES:
             fig, axs = plt.subplots(1, 2, figsize=(16, 6), constrained_layout=True)
             portfolios.plot_regime_data(
                 benchmark=BENCHMARK,
@@ -301,7 +301,7 @@ def run_local_test(local_test: LocalTest) -> None:
                 )
                 report_table(hits, name=f"table_ahead_by_sign_{freq}")
 
-        elif local_test == LocalTest.ATTRIBUTION:
+        elif local == Locals.ATTRIBUTION:
             fig, axs = plt.subplots(2, 2, figsize=(14, 9), constrained_layout=True)
             attributions = {}
             for year, ax in zip(ATTRIBUTION_YEARS, axs.flatten()):
@@ -356,7 +356,7 @@ def run_local_test(local_test: LocalTest) -> None:
             )
             report_table(risk, name='table_risk_shares')
 
-        elif local_test == LocalTest.DRAWDOWNS:
+        elif local == Locals.DRAWDOWNS:
             fig, axs = plt.subplots(1, 2, figsize=(16, 6), constrained_layout=True)
             for portfolio, ax in zip(portfolios.portfolio_datas, axs):
                 nav = portfolio.get_portfolio_nav()
@@ -373,7 +373,7 @@ def run_local_test(local_test: LocalTest) -> None:
                 )
             fig.savefig('aw6040_fig5_drawdowns.png', dpi=150)
 
-        elif local_test == LocalTest.IMPLEMENTATION:
+        elif local == Locals.IMPLEMENTATION:
             annual = {}
             for portfolio in portfolios.portfolio_datas:
                 flows = pd.DataFrame(
@@ -385,7 +385,7 @@ def run_local_test(local_test: LocalTest) -> None:
                 annual[portfolio.ticker] = flows.loc["2005":"2025"].resample("YE").sum()
             report_table(pd.concat(annual, axis=1), name="table_annual_turnover_costs")
 
-        elif local_test == LocalTest.CORRELATION_BETA:
+        elif local == Locals.CORRELATION_BETA:
             pair = prices[["SPY", "TLT"]]
             monthly = qis.to_returns(prices=pair, freq="ME", is_log_returns=True)
             windows = [("2005", "2012"), ("2013", "2021"), ("2022", "2026-09")]
@@ -429,10 +429,10 @@ def run_local_test(local_test: LocalTest) -> None:
             )
             fig.savefig("aw6040_fig7_correlation_beta.png", dpi=150)
 
-        elif local_test == LocalTest.SHARPE_DIFFERENCE:
+        elif local == Locals.SHARPE_DIFFERENCE:
             report_table(portfolios.get_sharpe_difference_table(), name='table_sharpe_difference')
 
-        elif local_test == LocalTest.FACTSHEET:
+        elif local == Locals.FACTSHEET:
             figs = qis.factsheet(portfolios, kind='strategy_benchmark')
             qis.save_figs_to_pdf(
                 figs=figs,
@@ -480,7 +480,7 @@ def run_local_test(local_test: LocalTest) -> None:
             inference.alpha_windows.to_csv("table_marginal_alpha.csv")
 
         else:
-            raise ValueError(f"unknown case: {local_test!r}")
+            raise ValueError(f"unknown case: {local!r}")
 
     plt.close('all')
 
@@ -586,9 +586,9 @@ if __name__ == '__main__':
         except metadata.PackageNotFoundError:
             print(f"{package}: not installed")
 
-    for case in LocalTest:
+    for case in Locals:
         print(f"\n===== {case.name} =====")
-        run_local_test(local_test=case)
+        run_local(local=case)
 
     if args.with_leverage:
         print('\n===== LEVERAGE =====')

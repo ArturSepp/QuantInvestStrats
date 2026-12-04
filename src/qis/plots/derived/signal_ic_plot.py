@@ -689,21 +689,25 @@ def _subtitle(summary: pd.DataFrame, sample: str) -> str:
 def _asset_ic_rows(table: pd.DataFrame, summary: pd.DataFrame, sample: str) -> pd.DataFrame:
     _require_frame(table, 'per_asset_ic')
     keys = ['signal', 'target', 'horizon']
+    identity = ['ic_scope_id', 'ic_panel_id']
+    if not all(set(identity).issubset(frame) for frame in (table, summary)):
+        raise ValueError('missing panel identity; recompute dated and per_asset_ic from '
+                         'the same observations before combining them')
     metadata = ['as_of', 'method', 'reference_target']
     _require_columns(table, 'per_asset_ic', [*keys, *metadata, 'sample', 'asset', 'ic',
                                              'min_dates'])
     rows = table.loc[table['sample'].eq(sample)].copy()
     rows['as_of'] = pd.to_datetime(rows['as_of'], errors='raise')
     _require_unique(rows, 'per_asset_ic', [*keys, 'asset'])
-    shared = [*keys, *(c for c in metadata if c in summary)]
+    shared = [*keys, *identity, *(c for c in metadata if c in summary)]
     report_keys = summary[shared].assign(as_of=pd.to_datetime(summary['as_of'], errors='raise'))
     expected = pd.MultiIndex.from_frame(report_keys.drop_duplicates())
     actual = pd.MultiIndex.from_frame(rows[shared].drop_duplicates())
     if (not expected.difference(actual).empty or not actual.difference(expected).empty
             or rows['min_dates'].nunique(dropna=False) != 1
             or rows['method'].nunique(dropna=False) != 1):
-        raise ValueError('per_asset_ic must match the report cells, cutoff, method and reference '
-                         'and use one min_dates threshold')
+        raise ValueError('per_asset_ic must match the panel identity, report cells, cutoff, '
+                         'method and reference and use one min_dates threshold')
     return rows
 
 
@@ -750,7 +754,8 @@ def generate_signal_ic_factsheet(
     for each signal with its own full-history weighting label.
 
     Args:
-        report: Report of one weighting policy without group keys.
+        report: Report for one weighting policy and scope. If estimation used group_by,
+            select a single group from both dated and summary before rendering.
         decision_target: Target of the history and stability panels.
         sample: Value of the sample column to report.
         signal_labels: Signal to display name, in page order.
@@ -760,8 +765,9 @@ def generate_signal_ic_factsheet(
         title: Leading part of every figure title.
         footnote: Text drawn at the bottom of every page, under the marker note on page 1.
         figsize: Figure size in inches of every page.
-        per_asset_ic: Optional compute_per_asset_ic output for the same cutoff, cells and
-            group. Each box shows the distribution of defined ICs across assets.
+        per_asset_ic: Optional compute_per_asset_ic output from the same realised windows,
+            cutoff, cells and group. Recompute older tables to attach the panel identity
+            when combining axes. Each box shows the distribution of defined ICs across assets.
 
     Returns:
         The figures in page order, neither saved nor closed.
@@ -785,6 +791,15 @@ def generate_signal_ic_factsheet(
     if summary.empty:
         raise ValueError(f'report has no summary rows for sample {sample!r}')
     _require_unique(summary, 'report.summary', ['signal', 'target', 'horizon'])
+    if 'ic_panel_id' in summary or 'ic_panel_id' in dated:
+        keys = ['signal', 'target', 'horizon', 'ic_scope_id', 'ic_panel_id']
+        for rows in (summary, dated):
+            if (not set(keys).issubset(rows) or rows['ic_scope_id'].nunique(dropna=False) != 1
+                    or rows['ic_panel_id'].isna().any()):
+                raise ValueError('select one identified report scope in dated and summary')
+        if set(summary[keys].itertuples(index=False, name=None)) != set(
+                dated[keys].drop_duplicates().itertuples(index=False, name=None)):
+            raise ValueError('dated and summary panel identity must match for every cell')
     subtitle = _subtitle(summary, sample)
     if decision_target not in summary['target'].tolist():
         raise ValueError(f'decision_target {decision_target!r} is not a target of the report')

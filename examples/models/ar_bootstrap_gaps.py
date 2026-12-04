@@ -66,7 +66,7 @@ def estimate_by_collapsing_gaps(series: pd.Series) -> float:
     return float(np.cov(target, regressor, ddof=1)[0, 1] / np.var(regressor, ddof=1))
 
 
-class LocalTest(Enum):
+class Locals(Enum):
     """the three things worth seeing."""
 
     GAP_BIAS = 1  # deviation from the gap-free estimate under each rule
@@ -74,10 +74,10 @@ class LocalTest(Enum):
     END_TO_END = 3  # the bootstrap runs on gapped data and returns finite paths
 
 
-def run_local_test(local_test: LocalTest) -> None:
+def run_local(local: Locals) -> None:
     """run one case."""
 
-    if local_test is LocalTest.GAP_BIAS:
+    if local is Locals.GAP_BIAS:
         series = generate_ar1(THETA)
         _, _, beta_full = compute_ar_residuals(series)
         print(f"gap-free estimate: beta = {beta_full[0]:.4f}, true theta = {THETA}")
@@ -100,7 +100,7 @@ def run_local_test(local_test: LocalTest) -> None:
               f"{collapsed.max():>8.3f}{collapsed.mean():>8.3f}")
         print(f"\nthe ranges do not overlap: {kept_pairs.max():.3f} < {collapsed.min():.3f}")
 
-    elif local_test is LocalTest.RESIDUAL_ROWS:
+    elif local is Locals.RESIDUAL_ROWS:
         series = generate_ar1(THETA, n=120)
         holed = series.copy()
         holed.iloc[[10, 50, 90]] = np.nan
@@ -113,7 +113,7 @@ def run_local_test(local_test: LocalTest) -> None:
               f"= {len(series) - 7}")
         print("the draw is taken over the residual rows, so no index reaches past the end")
 
-    elif local_test is LocalTest.END_TO_END:
+    elif local is Locals.END_TO_END:
         series = generate_ar1(THETA, n=200)
         holed = series.copy()
         holed.iloc[[10, 50, 90]] = np.nan
@@ -125,6 +125,6 @@ def run_local_test(local_test: LocalTest) -> None:
 
 
 if __name__ == '__main__':
-    for case in LocalTest:
+    for case in Locals:
         print(f"\n--- {case.name} ---")
-        run_local_test(case)
+        run_local(local=case)

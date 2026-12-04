@@ -27,9 +27,65 @@ from qis.perfstats.signal_diagnostics import (
     estimate_signal_diagnostics,
 )
 from qis.plots.derived.signal_diagnostics_plot import (
+    plot_signal_diagnostics,
+    plot_signal_diagnostics_group_boxplot,
     plot_signal_diagnostics_for_returns,
     plot_signal_diagnostics_beta_boxplot,
 )
+
+
+@pytest.mark.parametrize('horizons', [[1], [1, 24]])
+def test_short_group_histories_keep_estimable_panels(horizons):
+    returns, signal, groups = _make_synthetic_returns_dict(n_monthly=10)
+    monthly = returns['ME'].iloc[:9]
+    result = estimate_signal_diagnostics({'ME': monthly}, signal.loc[monthly.index],
+                                         group_data=groups, horizons=horizons)
+    assert result.pairs['1'].groupby('asset').size().eq(8).all()
+    fig = plot_signal_diagnostics(result, min_obs_per_asset=12)
+    try:
+        fig.canvas.draw()
+        assert fig.axes[0].patches
+        assert any('12' in t.get_text() and '8' in t.get_text()
+                   for t in fig.axes[len(horizons)].texts)
+        if len(horizons) > 1:
+            assert any('No' in t.get_text() for t in fig.axes[1].texts)
+    finally:
+        plt.close(fig)
+
+
+def test_ragged_group_shows_zero_qualifying_without_hiding_the_other_group():
+    returns, signal, _ = _make_synthetic_returns_dict(n_monthly=10)
+    monthly = returns['ME'].iloc[:24].copy()
+    monthly.iloc[:-7, -1] = np.nan
+    groups = pd.Series(['Long'] * 9 + ['Short'], index=monthly.columns)
+    result = estimate_signal_diagnostics({'ME': monthly}, signal, group_data=groups, horizons=[1])
+    fig = plot_signal_diagnostics_group_boxplot(result, '1', min_obs_per_asset=12)
+    try:
+        fig.canvas.draw()
+        assert [t.get_text() for t in fig.axes[0].get_xticklabels()] == ['Long\nn=9', 'Short\nn=0']
+        assert len(fig.axes[0].patches) == 1
+    finally:
+        plt.close(fig)
+
+
+def test_group_boxes_use_the_fitted_intercept_and_label_the_pooled_stat(monkeypatch):
+    returns, signal, groups = _make_synthetic_returns_dict()
+    result = estimate_signal_diagnostics(returns, signal, group_data=groups, horizons=[1],
+                                         fit_intercept=True)
+    betas = []
+    for _, frame in result.pairs['1'].groupby('asset'):
+        design = np.column_stack([np.ones(len(frame)), frame.z])
+        betas.append(np.linalg.lstsq(design, frame.r_norm_univ, rcond=None)[0][1])
+
+    def capture(df, **kwargs):
+        np.testing.assert_allclose(np.sort(df.beta), np.sort(betas), atol=1e-12)
+
+    monkeypatch.setattr('qis.plots.derived.signal_diagnostics_plot.plot_box', capture)
+    fig = plot_signal_diagnostics_group_boxplot(result, '1')
+    try:
+        assert any('pooled' in t.get_text().lower() for t in fig.axes[0].texts)
+    finally:
+        plt.close(fig)
 
 
 def _make_synthetic_returns_dict(

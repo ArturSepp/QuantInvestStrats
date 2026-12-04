@@ -16,13 +16,17 @@ from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 import pandas as pd
 
-from examples.perfstats.forward_signal_report import dated_ic_for_lookback, synthetic_inputs
+from examples.perfstats.forward_signal_report import (
+    dated_ic_for_lookback, observations_for_lookback, synthetic_inputs,
+)
 from qis.local_path import get_output_path
 from qis.perfstats.forward_return_targets import compute_forward_return_targets
+from qis.perfstats.grouped_asset_ic import compute_grouped_asset_ic
 from qis.perfstats.signal_diagnostics import (
     compute_ic_timeseries, compute_per_asset_betas, estimate_ic_ir, estimate_signal_diagnostics,
 )
 from qis.perfstats.signal_ic import compute_signal_ic_summary
+from qis.plots.derived.grouped_asset_ic import plot_grouped_asset_ic_page
 from qis.plots.derived.signal_diagnostics_plot import (
     plot_signal_diagnostics, plot_signal_diagnostics_beta_boxplot,
 )
@@ -191,7 +195,23 @@ def run_local(local: Locals, *, output_path=None, ewma_span: float = 24,
     matched = generate_signal_ic_factsheet(
         ewma, decision_target='factor_adjusted', signal_labels=SIGNALS, target_labels=TARGETS,
         colors=COLORS, horizon_unit='quarters', title='Ten synthetic assets', footnote=footnote)
-    figures = [*matched, sensitivity_report(summary, lookbacks, ewma_span, rolling_span),
+    panel = observations_for_lookback(targets, quarterly, low_beta, lookback=1)
+    # These ten synthetic instruments have fixed, known market loadings.
+    classes = pd.Series(np.where(low_beta >= low_beta.median(), 'Lower beta', 'Higher beta'),
+                        index=low_beta.index)
+    panel['beta_class'] = panel.asset.map(classes)
+    grouped = compute_grouped_asset_ic(
+        panel, signals=list(SIGNALS), targets=list(TARGETS), reference_target='raw',
+        group_column='beta_class', as_of=dates[-1])
+    asset_figures = []
+    for signal in SIGNALS:
+        page = grouped.page(signal=signal, target='factor_adjusted', horizon=1,
+                            target_unit='log return', horizon_unit='quarters')
+        asset_figures.append(plot_grouped_asset_ic_page(page))
+        for name in ('assets', 'distributions', 'manifest'):
+            tables[f'ts_{signal}_{name}'] = getattr(page, name)
+    figures = [*matched, *asset_figures, sensitivity_report(summary, lookbacks, ewma_span,
+                                                            rolling_span),
                dated_report(ewma.dated), stability_report(tables), *diagnostics]
     try:
         if local is Locals.SHOW:

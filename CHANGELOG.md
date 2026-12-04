@@ -13,10 +13,15 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   portfolios. `compare_covariance_forecasts` reports the Barra bias statistic, Menchero Q,
   QLIKE, matched coverage and paired Bartlett HAC intervals against a reference model.
 - `compute_per_asset_ic` measures each asset's score–return correlation over matched dates.
+  With `slopes=True`, it also returns the intercept-fitted predictive slope in original target
+  units per score point and a separate fit status. Each row counts realised, eligible and
+  matched windows and exclusions due to missing scores or targets.
   Pass its table as `per_asset_ic` to `generate_signal_ic_factsheet` for boxplots by horizon
   and target. `decompose_signal_covariance` splits balanced-panel covariance into persistent,
   common and within components. `compute_dated_ic_dispersion` compares observed dispersion
   with the zero-selection benchmark for the actual asset counts.
+- `compute_grouped_asset_ic` produces Total and formation-class time-series ICs and
+  predictive betas. Each report page exports its asset rows, box statistics and settings.
 - `qis.perfstats.forward_return_targets` provides `compute_forward_return_targets` and
   `ForwardReturnAdjustment` for raw and factor-adjusted holding-period returns with signed
   exposures frozen at formation. `ForwardTargetStatus` records availability by asset and window.

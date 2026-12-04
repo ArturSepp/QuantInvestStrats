@@ -63,8 +63,10 @@ def _has_pytest_candidate(tree: ast.Module) -> bool:
     return False
 
 
-def _is_direct_run_local_call(node: ast.AST, optional_keywords: set[str] | None = None) -> bool:
-    """Return whether a main-guard statement selects one ``Locals`` member."""
+def _is_direct_run_local_call(
+    node: ast.AST, optional_keywords: set[str] | None = None, *, loop_target: str | None = None
+) -> bool:
+    """Return whether a statement calls the dispatcher with a named case."""
     if not isinstance(node, ast.Expr) or not isinstance(node.value, ast.Call):
         return False
     call = node.value
@@ -75,11 +77,25 @@ def _is_direct_run_local_call(node: ast.AST, optional_keywords: set[str] | None 
     if call.args or keywords.count("local") != 1 or any(name not in allowed for name in keywords):
         return False
     value = next(keyword.value for keyword in call.keywords if keyword.arg == "local")
+    if loop_target is not None:
+        return isinstance(value, ast.Name) and value.id == loop_target
     return (
         isinstance(value, ast.Attribute)
         and isinstance(value.value, ast.Name)
         and value.value.id == "Locals"
     )
+
+
+def _is_example_run_local_call(node: ast.stmt, optional_keywords: set[str]) -> bool:
+    """Accept a single case or a loop over the example's ``Locals`` enum."""
+    match node:
+        case ast.For(target=ast.Name(id=target), iter=ast.Name(id="Locals"), body=body):
+            return any(
+                _is_direct_run_local_call(statement, optional_keywords, loop_target=target)
+                for statement in body
+            )
+        case _:
+            return _is_direct_run_local_call(node, optional_keywords)
 
 
 def test_pytest_modules_are_pure_automated_tests() -> None:
@@ -174,8 +190,10 @@ def test_repository_examples_use_current_plural_dispatcher_api() -> None:
             for node in tree.body
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         }
-        if "LocalTests" in classes:
-            failures.append(f"{relative}: retains the old LocalTests enum")
+        for name in sorted(classes.intersection({"LocalTest", "LocalTests"})):
+            failures.append(f"{relative}: retains the old {name} enum")
+        for name in sorted(functions.keys() & {"run_local_test", "run_local_tests"}):
+            failures.append(f"{relative}: retains the old {name} dispatcher")
         if "Locals" not in classes:
             continue
 
@@ -203,9 +221,9 @@ def test_repository_examples_use_current_plural_dispatcher_api() -> None:
 
         guards = [node for node in tree.body if _is_main_guard(node)]
         if len(guards) != 1 or not any(
-            _is_direct_run_local_call(statement, optional_keywords) for statement in guards[0].body
+            _is_example_run_local_call(statement, optional_keywords) for statement in guards[0].body
         ):
-            failures.append(f"{relative}: main guard must select one Locals member")
+            failures.append(f"{relative}: main guard must dispatch a case or iterate Locals")
 
     assert failures == [], "example dispatcher violations:\n" + "\n".join(failures)
 
@@ -240,6 +258,19 @@ def test_example_dispatcher_contract(tmp_path, monkeypatch, signature, call, val
     else:
         with pytest.raises(AssertionError, match="example dispatcher violations"):
             test_repository_examples_use_current_plural_dispatcher_api()
+
+
+@pytest.mark.parametrize("statement, valid", [
+    ("for case in Locals:\n    run_local(local=case)", True),
+    ("for case in Locals:\n    run_local(case)", False),
+    ("for case in Locals:\n    run_local(local=other)", False),
+    ("for case in other:\n    run_local(local=case)", False),
+])
+def test_example_dispatcher_loop_contract(statement: str, valid: bool) -> None:
+    """Allow examples to dispatch all enum members while keeping component guards strict."""
+    node = ast.parse(statement).body[0]
+    assert _is_example_run_local_call(node, set()) is valid
+    assert not _is_direct_run_local_call(node)
 
 
 def test_component_dispatcher_rejects_example_options() -> None:
