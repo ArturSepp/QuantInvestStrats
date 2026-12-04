@@ -233,8 +233,8 @@ underforecast volatility. Menchero and Li define $Q=u-\log u$ with $u=r^2/h$.
 QLIKE is $\log h+u$. Their paired differences are identical for nonzero returns.
 A zero return gives infinite literal $Q$ and finite QLIKE. The example reproduces the
 paper's asymmetric penalties for forecasting half and twice the correct volatility.
-[Barra USE4, Appendix A](https://www.top1000funds.com/wp-content/uploads/2011/09/USE4_Methodology_Notes_August_2011.pdf#page=36)
-and [Menchero and Li (2020)](https://joim.com/wp-content/uploads/emember/downloads/p0647.pdf#page=9).
+[Barra USE4, Appendix A](https://dmmn26wgpgtie.cloudfront.net/wp-content/uploads/2011/09/23120404/USE4_Methodology_Notes_August_2011.pdf#page=36)
+and [Menchero and Li (2020)](https://joim.com/issue/2020q3/).
 
 The returned `CovarianceForecastComparison.by_portfolio` table reports each portfolio's
 bias, native coverage and matched coverage.
@@ -344,5 +344,5 @@ for readers using a Markdown viewer without Sphinx roles.
 1. Roll, R. (1992). A Mean/Variance Analysis of Tracking Error. *The Journal of Portfolio Management*, 18(4), 13–22. [DOI: 10.3905/jpm.1992.701922](https://doi.org/10.3905/jpm.1992.701922). [Author's copy](https://www.anderson.ucla.edu/documents/areas/fac/finance/1992-2.pdf).
 2. Sepp, A. qis: Performance analytics, portfolio backtesting, risk analysis, and factsheet reporting in Python. [Software citation metadata](https://github.com/ArturSepp/QuantInvestStrats/blob/main/CITATION.cff).
 3. Elkamhi, R., and Lee, J. S. H. (2027). Active Risk Management. In *Total Portfolio Management*, Chapter 11. Springer. [DOI: 10.1007/978-3-032-36706-8_11](https://doi.org/10.1007/978-3-032-36706-8_11).
-4. MSCI Barra. (2011). *USE4 Methodology Notes*, Appendix A. [Methodology PDF](https://www.top1000funds.com/wp-content/uploads/2011/09/USE4_Methodology_Notes_August_2011.pdf#page=36).
-5. Menchero, J., and Li, P. (2020). Correlation Shrinkage: Implications for Risk Forecasting. *Journal of Investment Management*, 18(3), 92–108. [Publisher PDF](https://joim.com/wp-content/uploads/emember/downloads/p0647.pdf#page=9).
+4. MSCI Barra. (2011). *USE4 Methodology Notes*, Appendix A. [Methodology PDF](https://dmmn26wgpgtie.cloudfront.net/wp-content/uploads/2011/09/23120404/USE4_Methodology_Notes_August_2011.pdf#page=36).
+5. Menchero, J., and Li, P. (2020). Correlation Shrinkage: Implications for Risk Forecasting. *Journal of Investment Management*, 18(3), 92–108. [Publisher issue page](https://joim.com/issue/2020q3/).
