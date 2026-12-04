@@ -181,6 +181,7 @@ select = ["E", "F", "W"]
 extend-select = ["TID251", "TID253", "ICN"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
+"factormodels".msg = "Add the factor model in a downstream composition; this package does not depend on FactorModels."
 # A1: qis is the base layer. Imports flow one way only; it never imports a dependent or a
 # subject package. If a change appears to need one of these, the code belongs in the lower
 # package -- say so rather than adding the import.

@@ -7,6 +7,7 @@
   "forbidden": [
     "bbg_fetch",
     "factorlasso",
+    "factormodels",
     "goal_based_allocation",
     "optimalportfolios",
     "option_chain_analytics",
@@ -19,6 +20,7 @@
   "development_imports": [
     {
       "path": "src/qis/fx/run_local/fx_rates_data_run.py",
+      "function": "run_local",
       "modules": [
         "bbg_fetch"
       ],
