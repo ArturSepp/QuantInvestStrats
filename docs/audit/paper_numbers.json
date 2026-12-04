@@ -1,10 +1,10 @@
 {
   "generated_by": "tools/paper_audit.py",
-  "measured_at_commit": "aff84ba5ba6b5aa6eda9af729c7b1fe2208a715f",
+  "measured_at_commit": "7e30f2c237a6baa1eae54c512cbe0a86c066ff8c",
   "note": "every number paper.md quotes. Regenerate with python tools/paper_audit.py; the package paper-audit test fails when this file and the repository disagree.",
   "metrics": {
     "active_months": {
-      "value": 41,
+      "value": 42,
       "how": "distinct YYYY-MM with at least one commit",
       "live": false,
       "paper_phrase": null
@@ -46,13 +46,13 @@
       "paper_phrase": "14 capability groups"
     },
     "collected_tests": {
-      "value": 9342,
+      "value": 9076,
       "how": "pytest --collect-only -q, summed over files, core install",
       "live": false,
       "paper_phrase": null
     },
     "commits": {
-      "value": 1159,
+      "value": 1190,
       "how": "git rev-list --count HEAD",
       "live": false,
       "paper_phrase": null
@@ -94,10 +94,10 @@
       "paper_phrase": null
     },
     "core_symbols": {
-      "value": 184,
+      "value": 187,
       "how": "len(qis.api.core_api_names())",
       "live": true,
-      "paper_phrase": "documented core of 184 symbols"
+      "paper_phrase": "documented core of 187 symbols"
     },
     "exported_module_bindings": {
       "value": 10,
@@ -106,10 +106,10 @@
       "paper_phrase": null
     },
     "exported_symbols": {
-      "value": 504,
+      "value": 507,
       "how": "len(qis.__all__)",
       "live": true,
-      "paper_phrase": "holds 504 names"
+      "paper_phrase": "holds 507 names"
     },
     "first_commit_month": {
       "value": "2022-12",
@@ -118,7 +118,7 @@
       "paper_phrase": null
     },
     "last_commit_month": {
-      "value": "2026-11",
+      "value": "2026-12",
       "how": "git log -1 --format=%ad --date=format:%Y-%m",
       "live": false,
       "paper_phrase": null
@@ -130,7 +130,7 @@
       "paper_phrase": null
     },
     "span_months": {
-      "value": 48,
+      "value": 49,
       "how": "calendar months from the first commit to the last, inclusive",
       "live": false,
       "paper_phrase": null
