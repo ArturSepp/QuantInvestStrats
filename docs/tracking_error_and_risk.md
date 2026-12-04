@@ -205,6 +205,47 @@ assert isclose(ir.iloc[0], 0.06 / sqrt(0.002), abs_tol=1e-12)
 
 The Euler sum checks attribution arithmetic. It does not test covariance forecasting accuracy.
 
+### Comparing covariance forecasts on fixed portfolios
+
+Fix portfolio weights at each forecast origin and use the same subsequent return for every
+model. Pass a dictionary of opening weight histories to
+`qis.forecast_portfolio_variances(model, weights, origins, variance_scale=1/12)` for each
+annual covariance model when evaluating monthly returns. The series `origins` maps each
+realisation date to its opening date. Projection uses the latest covariance available by
+that opening date. Use active weights for a portfolio-minus-benchmark return.
+
+```python
+import pandas as pd
+import qis
+
+dates = pd.date_range('2020-01-31', periods=4, freq='ME')
+returns = pd.DataFrame({'portfolio': [-0.01, 0.01, -0.01, 0.01]}, index=dates)
+variances = {name: returns * 0 + vol**2
+             for name, vol in [('reference', 0.01), ('half', 0.005), ('double', 0.02)]}
+scores = qis.compare_covariance_forecasts(returns, variances, reference_model='reference')
+assert round(scores.summary.loc['half', 'delta_qlike'], 2) == 1.61
+assert round(scores.summary.loc['double', 'delta_qlike'], 2) == 0.64
+```
+
+For realised return $r$ and positive holding-period variance $h$, Barra bias is the
+sample standard deviation of $r/\sqrt h$ through time. A bias above one indicates
+underforecast volatility. Menchero and Li define $Q=u-\log u$ with $u=r^2/h$.
+QLIKE is $\log h+u$. Their paired differences are identical for nonzero returns.
+A zero return gives infinite literal $Q$ and finite QLIKE. The example reproduces the
+paper's asymmetric penalties for forecasting half and twice the correct volatility.
+[Barra USE4, Appendix A](https://www.top1000funds.com/wp-content/uploads/2011/09/USE4_Methodology_Notes_August_2011.pdf#page=36)
+and [Menchero and Li (2020)](https://joim.com/wp-content/uploads/emember/downloads/p0647.pdf#page=9).
+
+The returned `CovarianceForecastComparison.by_portfolio` table reports each portfolio's
+bias, native coverage and matched coverage.
+`summary` averages paired losses across matched portfolios first and then across dates.
+A negative difference favours the candidate. The confidence interval uses Bartlett HAC
+on the dated paired differences. Choose lags for the return horizon and dependence.
+Absolute QLIKE depends on return units. Paired differences are invariant to a common
+rescaling. With a nonzero conditional mean, use innovations around the same ex-ante mean
+forecast for every model so that squared returns target conditional variance.
+Keep calibration and later validation periods separate when using the scores to select a model.
+
 ### Large caps against a small-cap benchmark
 
 A manager moves the entire equity portfolio into large caps while the mandate
@@ -303,3 +344,5 @@ for readers using a Markdown viewer without Sphinx roles.
 1. Roll, R. (1992). A Mean/Variance Analysis of Tracking Error. *The Journal of Portfolio Management*, 18(4), 13–22. [DOI: 10.3905/jpm.1992.701922](https://doi.org/10.3905/jpm.1992.701922). [Author's copy](https://www.anderson.ucla.edu/documents/areas/fac/finance/1992-2.pdf).
 2. Sepp, A. qis: Performance analytics, portfolio backtesting, risk analysis, and factsheet reporting in Python. [Software citation metadata](https://github.com/ArturSepp/QuantInvestStrats/blob/main/CITATION.cff).
 3. Elkamhi, R., and Lee, J. S. H. (2027). Active Risk Management. In *Total Portfolio Management*, Chapter 11. Springer. [DOI: 10.1007/978-3-032-36706-8_11](https://doi.org/10.1007/978-3-032-36706-8_11).
+4. MSCI Barra. (2011). *USE4 Methodology Notes*, Appendix A. [Methodology PDF](https://www.top1000funds.com/wp-content/uploads/2011/09/USE4_Methodology_Notes_August_2011.pdf#page=36).
+5. Menchero, J., and Li, P. (2020). Correlation Shrinkage: Implications for Risk Forecasting. *Journal of Investment Management*, 18(3), 92–108. [Publisher PDF](https://joim.com/wp-content/uploads/emember/downloads/p0647.pdf#page=9).

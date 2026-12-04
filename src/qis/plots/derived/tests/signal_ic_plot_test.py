@@ -14,7 +14,7 @@ from qis.perfstats.forward_return_targets import (  # noqa: E402
     ForwardReturnAdjustment, compute_forward_return_targets,
 )
 from qis.perfstats.signal_ic import (  # noqa: E402
-    SignalICReport, compute_matched_signal_ic, compute_signal_ic_summary,
+    SignalICReport, compute_matched_signal_ic, compute_per_asset_ic, compute_signal_ic_summary,
 )
 from qis.plots.derived.signal_ic_plot import (  # noqa: E402
     NO_INTERVAL, UNAVAILABLE, SignalICMetric, generate_signal_ic_factsheet,
@@ -66,8 +66,8 @@ LABELS = {'raw': 'Raw', 'market': 'Market-adjusted', 'factor': 'Residual'}
 
 
 @functools.lru_cache(maxsize=2)
-def _f4_dated(**options):
-    """F4: dated ICs from the estimation stack, with the dated return options."""
+def _f4_observations():
+    """Synthetic asset windows shared by the dated and per-asset estimators."""
     rng = np.random.default_rng(20261130)
     dates = pd.date_range('2019-01-31', periods=48, freq='ME')
     assets = [f'a{i}' for i in range(8)]
@@ -82,8 +82,13 @@ def _f4_dated(**options):
         panel = panel.join(score.rename_axis(index='formation_date', columns='asset').stack()
                            .rename(name), on=['formation_date', 'asset'])
     panel['eligible'] = True
-    return compute_matched_signal_ic(panel, signals=['s1', 's2'], targets=['raw', 'hedged'],
-                                     reference_target='raw', **options)
+    return panel
+
+
+@functools.lru_cache(maxsize=2)
+def _f4_dated(**options):
+    return compute_matched_signal_ic(_f4_observations(), signals=['s1', 's2'],
+                                     targets=['raw', 'hedged'], reference_target='raw', **options)
 
 
 def _f4_dated_with_returns():
@@ -333,3 +338,28 @@ def test_factsheet_with_return_pages():
     with pytest.raises(ValueError, match='mean_slope'):
         plot_signal_return_page(plain.summary.query("sample == 'common' and signal == 's1'"),
                                 decision_target='hedged')
+
+
+def test_per_asset_factsheet_draws_matched_boxes_and_rejects_a_different_cutoff():
+    report = _f4_report()
+    table = compute_per_asset_ic(_f4_observations(), signals=['s1', 's2'],
+                                 targets=['raw', 'hedged'], reference_target='raw')
+    figures = generate_signal_ic_factsheet(report, decision_target='hedged',
+                                           per_asset_ic=table.assign(as_of=table.as_of.astype(str)),
+                                           footnote='First line\nSecond line')
+    assert len(figures) == 5
+    page = figures[2]
+    assert 'equally weighted dates' in page.texts[1].get_text()
+    page.canvas.draw()
+    renderer = page.canvas.get_renderer()
+    assert (page.texts[-1].get_window_extent(renderer).y1
+            < page.axes[0].xaxis.label.get_window_extent(renderer).y0)
+    for ax in page.axes:
+        rows = table.query("sample == 'common' and signal == 's1' and horizon == 1")
+        expected = rows.loc[rows.target == ax.get_title(), 'ic'].median()
+        assert 'n=8' in ax.get_xticklabels()[0].get_text()
+        assert any(np.allclose(line.get_ydata(), expected) for line in ax.lines
+                   if len(line.get_ydata()) == 2)
+    with pytest.raises(ValueError, match='cutoff'):
+        generate_signal_ic_factsheet(report, decision_target='hedged',
+                                     per_asset_ic=table.assign(as_of=pd.Timestamp('2030-01-31')))

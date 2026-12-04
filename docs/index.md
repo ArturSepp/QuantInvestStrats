@@ -153,7 +153,7 @@ the [bibliography](bibliography.md).
 - [Risk-adjusted returns and volatility targeting](risk_adjusted_returns.md): scaling returns
   by lagged volatility estimates and what targeting does to realised risk.
 - [Signal diagnostics: information coefficient and information ratio](signal_diagnostics.md):
-  rank correlations of signals with forward returns and their aggregation.
+  dated ICs and matched hedge slopes, with a [Gaussian portfolio model](signal_diagnostics.md#predicted-sharpe-of-a-signal-weighted-portfolio) for timing, selection and predicted Sharpe.
 
 ### Part V: Risk
 

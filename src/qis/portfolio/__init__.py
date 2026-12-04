@@ -1,5 +1,8 @@
 
 from qis.portfolio.risk.risk_model import RiskModel, WEIGHT_TOL
+from qis.portfolio.risk.covariance_forecast import (
+    CovarianceForecastComparison, compare_covariance_forecasts, forecast_portfolio_variances,
+)
 from qis.portfolio.risk.gaussian_var import (
     GaussianVarSpec, GaussianMonteCarlo, compute_gaussian_portfolio_risk,
 )

@@ -180,6 +180,7 @@ covered by the handbook chapters linked under each module.
 # modules whose public names are documented without being exported from the package root, with
 # the handbook chapters that derive them
 EXPLICIT_MODULES: Dict[str, List[str]] = {
+    'qis.perfstats.signal_ic_model': ['signal_diagnostics'],
     'qis.regimes': ['convexity_premium'],
     'qis.plots.derived.regime_premium': ['convexity_premium'],
     'qis.utils.quantile_buckets': ['regime_conditional_performance', 'convexity_premium'],

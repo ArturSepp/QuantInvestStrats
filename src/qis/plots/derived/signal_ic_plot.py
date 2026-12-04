@@ -1,10 +1,9 @@
 """Draw matched IC reports from the tables of a ``SignalICReport``.
 
 The functions draw the ``summary`` and ``dated`` tables returned by
-``qis.perfstats.signal_ic.compute_signal_ic_summary``. Every number drawn or printed is read
-from an input frame: no function estimates a statistic, re-weights, filters by date, fills a
-value or modifies its input. Estimation belongs in ``qis.perfstats.signal_ic`` and PDF writing
-belongs to the caller, so neither is in this module.
+``qis.perfstats.signal_ic.compute_signal_ic_summary``. The optional asset page displays
+the distribution of the supplied per-asset estimates. IC estimation belongs in
+``qis.perfstats.signal_ic``, and the caller writes the figures to PDF.
 
 Marker rule. A grid cell prints its estimate followed by ``*`` when both bounds are finite and
 the interval excludes zero strictly, that is ``lower > 0`` or ``upper < 0``. A finite estimate
@@ -687,6 +686,47 @@ def _subtitle(summary: pd.DataFrame, sample: str) -> str:
     return f'{text[:1].upper()}{text[1:]} sample | {_policy_text(summary)} | through {as_of:%B %Y}'
 
 
+def _asset_ic_rows(table: pd.DataFrame, summary: pd.DataFrame, sample: str) -> pd.DataFrame:
+    _require_frame(table, 'per_asset_ic')
+    keys = ['signal', 'target', 'horizon']
+    metadata = ['as_of', 'method', 'reference_target']
+    _require_columns(table, 'per_asset_ic', [*keys, *metadata, 'sample', 'asset', 'ic',
+                                             'min_dates'])
+    rows = table.loc[table['sample'].eq(sample)].copy()
+    rows['as_of'] = pd.to_datetime(rows['as_of'], errors='raise')
+    _require_unique(rows, 'per_asset_ic', [*keys, 'asset'])
+    shared = [*keys, *(c for c in metadata if c in summary)]
+    report_keys = summary[shared].assign(as_of=pd.to_datetime(summary['as_of'], errors='raise'))
+    expected = pd.MultiIndex.from_frame(report_keys.drop_duplicates())
+    actual = pd.MultiIndex.from_frame(rows[shared].drop_duplicates())
+    if (not expected.difference(actual).empty or not actual.difference(expected).empty
+            or rows['min_dates'].nunique(dropna=False) != 1
+            or rows['method'].nunique(dropna=False) != 1):
+        raise ValueError('per_asset_ic must match the report cells, cutoff, method and reference '
+                         'and use one min_dates threshold')
+    return rows
+
+
+def _draw_asset_ic_boxes(ax, rows, color, title, horizon_unit):
+    if rows.empty:
+        ax.set_axis_off()
+        return
+    labels = []
+    for position, (horizon, group) in enumerate(rows.groupby('horizon', observed=True), start=1):
+        values = _values(group, 'ic')
+        finite = values[np.isfinite(values)]
+        labels.append(f'{horizon}\nn={len(finite)}')
+        if len(finite):
+            ax.boxplot(finite, positions=[position], widths=.55, patch_artist=True,
+                       boxprops={'facecolor': color, 'alpha': .5},
+                       medianprops={'color': 'black'}, manage_ticks=False)
+    ax.set_xticks(np.arange(1, len(labels) + 1), labels)
+    ax.set_xlim(.5, len(labels) + .5)
+    ax.axhline(0., color='grey', lw=.7, ls='--')
+    ax.set_xlabel(f'Horizon ({horizon_unit})')
+    ax.set_title(title)
+
+
 def generate_signal_ic_factsheet(
         report: SignalICReport,  # one weighting policy, no group keys
         *,
@@ -699,14 +739,15 @@ def generate_signal_ic_factsheet(
         title: str = 'Signal validation',
         footnote: Optional[str] = None,  # may span several lines
         figsize: Tuple[float, float] = (12.0, 8.0),  # inches
+        per_asset_ic: Optional[pd.DataFrame] = None,
 ) -> List[plt.Figure]:
     """Draw the overview grid page and one page per signal of one sample of a report.
 
     Page 1 holds one ``plot_signal_ic_grid`` panel of mean IC per target, sharing one colour
     limit, and a note on the markers that quotes the confidence level of the summary. Each
     signal then has its ``plot_signal_ic_page`` and, when the summary has the column
-    mean_slope, its ``plot_signal_return_page``. Every page carries the subtitle
-    ``{Sample} sample | {policy} | through {as_of:%B %Y}`` and the footnote.
+    mean_slope, its ``plot_signal_return_page``. Supplying per_asset_ic adds a boxplot page
+    for each signal with its own full-history weighting label.
 
     Args:
         report: Report of one weighting policy without group keys.
@@ -719,6 +760,8 @@ def generate_signal_ic_factsheet(
         title: Leading part of every figure title.
         footnote: Text drawn at the bottom of every page, under the marker note on page 1.
         figsize: Figure size in inches of every page.
+        per_asset_ic: Optional compute_per_asset_ic output for the same cutoff, cells and
+            group. Each box shows the distribution of defined ICs across assets.
 
     Returns:
         The figures in page order, neither saved nor closed.
@@ -748,6 +791,7 @@ def generate_signal_ic_factsheet(
     signals = _ordered_entities(summary['signal'], signal_labels, 'signal')
     targets = _ordered_entities(summary['target'], target_labels, 'target')
     palette = _entity_colors(len(targets), colors)
+    asset_rows = None if per_asset_ic is None else _asset_ic_rows(per_asset_ic, summary, sample)
     limit = _default_color_limit(_values(summary, SignalICMetric.IC.value),
                                  _SPECS[SignalICMetric.IC])
     levels = summary['confidence_level'].drop_duplicates().tolist()
@@ -778,6 +822,26 @@ def generate_signal_ic_factsheet(
                 figures.append(plot_signal_return_page(
                     rows, title=f'{title} | {name} | Slopes and bucket returns',
                     **page_options))
+            if asset_rows is not None:
+                block = asset_rows.loc[asset_rows['signal'].eq(signal)]
+                fig, axes = plt.subplots(1, len(targets), figsize=figsize, sharey=True,
+                                         squeeze=False)
+                figures.append(fig)
+                for ax, (target, label), color in zip(axes[0], targets, palette):
+                    _draw_asset_ic_boxes(ax, block.loc[block['target'].eq(target)], color,
+                                         label, horizon_unit)
+                axes[0, 0].set_ylabel('Per-asset time-series IC')
+                first = block.iloc[0]
+                caption = (f'{sample} sample | {first.method.capitalize()} | equally weighted '
+                           f'dates through {first.as_of:%d %b %Y} | '
+                           f'minimum {first.min_dates} dates')
+                note = ('Boxes show the median and quartiles across assets. Whiskers reach the '
+                        'last observation within 1.5 IQR. Points show outliers.\n'
+                        'n counts assets with a defined IC.')
+                if footnote:
+                    note = f'{note}\n{footnote}'
+                _decorate_page(fig, f'{title} | {name} | Per-asset time-series IC', caption,
+                               note, footnote_lines=5 + note.count('\n'))
     except BaseException:
         for fig in figures:
             plt.close(fig)

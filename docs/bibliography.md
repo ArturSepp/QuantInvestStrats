@@ -91,11 +91,13 @@ page. Remove the mark once it has.
 - Sun, Y. (2014). Let's fix it: Fixed-b asymptotics versus small-b asymptotics in heteroskedasticity and autocorrelation robust inference. *Journal of Econometrics*, 178(3), 659–677. [DOI: 10.1016/j.jeconom.2013.10.001](https://doi.org/10.1016/j.jeconom.2013.10.001). [pending publisher check]
 - White, H. (1980). A Heteroskedasticity-Consistent Covariance Matrix Estimator and a Direct Test for Heteroskedasticity. *Econometrica*, 48(4), 817–838. [DOI: 10.2307/1912934](https://doi.org/10.2307/1912934). [pending publisher check]
 - White, H. (2000). A Reality Check for Data Snooping. *Econometrica*, 68(5), 1097–1126. [DOI: 10.1111/1468-0262.00152](https://doi.org/10.1111/1468-0262.00152). [pending publisher check]
+- Xu, W., Hou, Y., Hung, Y. S., and Zou, Y. (2013). A comparative analysis of Spearman’s rho and Kendall’s tau in normal and contaminated normal models. *Signal Processing*, 93(1), 261–276. [DOI: 10.1016/j.sigpro.2012.08.005](https://doi.org/10.1016/j.sigpro.2012.08.005).
 
 ## Portfolios, risk and breadth
 
 - Choueifaty, Y., and Coignard, Y. (2008). Toward Maximum Diversification. *The Journal of Portfolio Management*, 35(1), 40–51. [DOI: 10.3905/JPM.2008.35.1.40](https://doi.org/10.3905/JPM.2008.35.1.40). [pending publisher check]
 - Elkamhi, R., and Lee, J. S. H. (2027). *Total Portfolio Management*, Chapter 10, Table 10.2. Springer. [DOI: 10.1007/978-3-032-36706-8_10](https://doi.org/10.1007/978-3-032-36706-8_10).
+- Firoozye, N., Tan, V., and Zohren, S. (2023). Canonical portfolios: Optimal asset and signal combination. *Journal of Banking & Finance*, 154, 106952. [DOI: 10.1016/j.jbankfin.2023.106952](https://doi.org/10.1016/j.jbankfin.2023.106952).
 - Grinold, R. C. (1989). The Fundamental Law of Active Management. *The Journal of Portfolio Management*, 15(3), 30–37. [DOI: 10.3905/jpm.1989.409211](https://doi.org/10.3905/jpm.1989.409211). [pending publisher check]
 - Grinold, R. C., and Kahn, R. N. (2000). *Active Portfolio Management*, 2nd edition. McGraw-Hill. [pending publisher check]
 - Harvey, C. R., Hoyle, E., Korgaonkar, R., Rattray, S., Sargaison, M., and Van Hemert, O. (2018). The Impact of Volatility Targeting. *The Journal of Portfolio Management*, 45(1), 14–33. [DOI: 10.3905/jpm.2018.45.1.014](https://doi.org/10.3905/jpm.2018.45.1.014). [pending publisher check]
@@ -104,6 +106,8 @@ page. Remove the mark once it has.
 - Litterman, R. (1996). Hot Spots and Hedges. *Goldman Sachs Risk Management Series*. [pending publisher check]
 - Moreira, A., and Muir, T. (2017). Volatility-Managed Portfolios. *The Journal of Finance*, 72(4), 1611–1644. [DOI: 10.1111/jofi.12513](https://doi.org/10.1111/jofi.12513). [pending publisher check]
 - Moskowitz, T. J., Ooi, Y. H., and Pedersen, L. H. (2012). Time Series Momentum. *Journal of Financial Economics*, 104(2), 228–250. [DOI: 10.1016/j.jfineco.2011.11.003](https://doi.org/10.1016/j.jfineco.2011.11.003). [pending publisher check]
+- Menchero, J., and Li, P. (2020). Correlation Shrinkage: Implications for Risk Forecasting. *Journal of Investment Management*, 18(3), 92–108. [Publisher PDF](https://joim.com/wp-content/uploads/emember/downloads/p0647.pdf#page=9).
+- MSCI Barra. (2011). *USE4 Methodology Notes*, Appendix A. [Methodology PDF](https://www.top1000funds.com/wp-content/uploads/2011/09/USE4_Methodology_Notes_August_2011.pdf#page=36).
 - Qian, E. (2006). On the Financial Interpretation of Risk Contribution: Risk Budgets Do Add Up. *Journal of Investment Management*, 4(4), 41–51. [pending publisher check]
 - Roll, R. (1992). A Mean/Variance Analysis of Tracking Error. *The Journal of Portfolio Management*, 18(4), 13–22. [DOI: 10.3905/jpm.1992.701922](https://doi.org/10.3905/jpm.1992.701922).
 - Roncalli, T. (2013). *Introduction to Risk Parity and Budgeting*. Chapman & Hall/CRC. [pending publisher check]

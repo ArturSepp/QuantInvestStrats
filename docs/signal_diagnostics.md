@@ -2,9 +2,8 @@
 myst:
   html_meta:
     description: >-
-      Information coefficients, the IC information ratio and pooled predictive regressions of
-      lagged signals on cross-sectionally normalised forward returns, as implemented in
-      qis.estimate_signal_diagnostics, qis.compute_ic_timeseries and qis.estimate_ic_ir.
+      Dated and pooled information coefficients, matched hedge slopes, and Gaussian predictions
+      for signal-weighted portfolio Sharpe, timing, selection, breadth and serial dependence.
 ---
 
 # Signal diagnostics: information coefficient and information ratio
@@ -19,7 +18,8 @@ information coefficient (IC) is the cross-sectional correlation between the lagg
 subsequent return at one date; the IC information ratio is the time-series mean of the IC divided
 by its standard deviation, and measures how consistently the ranking works. qis estimates both,
 together with a pooled predictive regression, from point-in-time and non-overlapping
-(signal, forward return) pairs.
+(signal, forward return) pairs. A Gaussian model computes the Sharpe implied by specified
+signal and return covariances for a given set of holdings.
 
 ## Overview
 
@@ -31,6 +31,8 @@ together with a pooled predictive regression, from point-in-time and non-overlap
 | Is the IC stable from date to date? | `qis.compute_ic_timeseries`, `qis.estimate_ic_ir` | Per-date IC series; mean, standard deviation, IC ratio, t-statistic and hit rate |
 | What does it look like? | `qis.plot_signal_diagnostics` and four related plots | Conditional-return and $\beta$ boxplots |
 | Does the score predict raw or factor-adjusted returns over the same holding period? | `compute_forward_return_targets`, `compute_matched_signal_ic`, `compute_signal_ic_summary` | Matched ICs, their paired changes and pointwise intervals by horizon. See [Raw and factor-adjusted forward returns](#raw-and-factor-adjusted-forward-returns). |
+| What Sharpe does the model predict for timing and selection? | `compute_signal_portfolio` | Holding-period moments for both legs and model-implied breadth. See [Predicted Sharpe](#predicted-sharpe-of-a-signal-weighted-portfolio). |
+| How much of the dated predictive slope comes from the hedge? | `compute_matched_signal_ic(slopes=True)` | Additive raw, adjusted and hedge slopes on matched assets, including a zero slope for a flat hedge. |
 
 The native-cadence computation in `estimate_signal_diagnostics` has three layers. **Pairing** builds, for each asset and horizon, pairs of the
 signal known at $t-1$ and the return that follows, on the asset's own sampling grid and without
@@ -77,6 +79,9 @@ credible when both agree.
 | $\mathrm{af}_h$ | Periods per year of the IC series of horizon $h$ | $\mathrm{af}/h$, or the string horizon's own factor |
 | $\mathrm{HR}$ | Hit rate | Fraction of dates with $\mathrm{IC}_t>0$ |
 | $\mathrm{BR}$ | Breadth: independent bets per year | Grinold (1989) |
+| $N$, $a$, $c$ | Model asset count, own-asset IC and cross-asset IC | `n_assets`, `ic` and `cross_ic` |
+| $\rho_s$, $\rho_r$, $\kappa_x$ | Pairwise signal and return correlations, and selection correlation | Unit population variances in the equal-correlation model |
+| $N_{\rm eff}$, $V_H$ | Model-implied breadth and variance ratio for a sum over $H$ periods | `effective_breadth` and `compute_signal_variance_ratio` |
 | $\Phi$ | Standard normal distribution function | |
 | $w_{i,t}$ | Signal standardised across names at date $t$ | Unit `ddof=1` dispersion |
 | $F$, $e_j$ | String-horizon frequency and its period ends | Pandas frequency, e.g. `'YE'` |
@@ -519,16 +524,131 @@ $$
 $$
 
 the fundamental law with $\mathrm{BR}=(n_t-1)\,\mathrm{af}$; demeaning uses one degree of freedom
-per date. Read backwards, $1/s(\mathrm{IC})^2$ is an effective breadth per period. It falls below
-$n_t-1$ when names are correlated after normalisation or when the true IC varies through time.
+per date. The reciprocal $1/s(\mathrm{IC})^2$ gives the number of independent contrasts with
+the same null dispersion. Residual dependence or time-varying skill can change this count.
+The breadth of a signal-weighted portfolio also depends on how its positions are constructed.
 
 The ratio of the two t-statistics measures the same thing. For a standardised signal and a
 constant $n_t$, $\mathcal{T}_{\beta}\approx\overline{\mathrm{IC}}\sqrt{n-T}$ by the t-statistic
 identity and $\mathcal{T}_{\mathrm{IC}}=\overline{\mathrm{IC}}\sqrt{T}/s(\mathrm{IC})$, so
 $(\mathcal{T}_{\beta}/\mathcal{T}_{\mathrm{IC}})^2\approx(n_t-1)\,s(\mathrm{IC})^2$, the ratio of
-$n_t-1$ to the effective breadth. This is the design effect of cluster sampling (Kish, 1965), with
+$n_t-1$ to the dispersion-equivalent count. This is the design effect of cluster sampling (Kish, 1965), with
 dates as clusters. It is close to one when the names are independent, and values well above one
 mean that the pooled t-statistic overstates the evidence.
+
+### Predicted Sharpe of a signal-weighted portfolio
+
+Suppose each asset has a formation signal $s_i$ and a subsequent return $r_i$, both
+standardised to unit **population** variance. The equal-weight payoff is
+$P=N^{-1}\sum_i s_i r_i$. Let $a$ be the population correlation of a signal with its own
+asset's return (`ic`) and $c$ its correlation with each other asset's return (`cross_ic`).
+The dated IC is a separate quantity measured across the $N$ assets at a single date.
+
+For centred jointly Gaussian inputs, with common pairwise signal correlation $\rho_s$ and
+return correlation $\rho_r$, the per-period moments and model-implied breadth are
+
+$$
+\operatorname{E}[P]=a,\qquad
+\operatorname{Var}(P)=\frac{1+a^2}{N}+\frac{N-1}{N}(\rho_s\rho_r+c^2),\qquad
+N_{\rm eff}=\frac{N}{1+(N-1)\rho_s\rho_r}.
+$$
+
+The timing payoff is $\bar s\,\bar r$. The selection payoff is
+$N^{-1}\sum_i(s_i-\bar s)(r_i-\bar r)$. Under these assumptions the two legs are independent.
+Their means and variances add. Each leg's Sharpe uses its own standard deviation.
+`compute_signal_portfolio` returns `portfolio`, `timing`, `selection` and `active`.
+Each exposes `mean`, `variance` and `sharpe()`. With a nonzero `signal_mean`, `active`
+subtracts the payoff of holding that fixed mean signal in each asset. A zero-variance payoff
+has an undefined Sharpe (`NaN`).
+
+With 100 assets, a monthly own-asset IC of 0.05 and zero cross-asset IC, the predicted
+annual Sharpe is 0.55 for the portfolio, 0.01 for timing and 2.46 for selection.
+
+```python
+import numpy as np
+from qis.perfstats import signal_ic_model as ic_model
+
+model = ic_model.compute_signal_portfolio(100, rho_s=0.3, rho_r=0.3, ic=0.05)
+np.testing.assert_allclose(
+    [model.portfolio.sharpe(12), model.timing.sharpe(12), model.selection.sharpe(12)],
+    [0.55, 0.01, 2.46], atol=0.005,
+)
+assert round(model.effective_breadth, 2) == 10.09
+pair_products = np.array([0.06, 0.12, 0.0])  # one product per pair in a three-asset universe
+breadth = ic_model.compute_signal_effective_breadth(3, pair_products.mean())
+assert round(breadth, 2) == 2.68
+limit = ic_model.compute_signal_sharpe_limit(0.3, 0.3, 0.05, periods_per_year=12)
+assert round(limit, 2) == 0.58
+```
+
+For heterogeneous correlations, `compute_signal_effective_breadth` takes the average of
+$\rho^s_{ij}\rho^r_{ij}$ across distinct asset pairs. With fixed admissible parameters and a
+positive variance floor, the centred portfolio's limiting per-period Sharpe is
+$a/\sqrt{\rho_s\rho_r+c^2}$. In an empirical IC summary, `effective_n` counts effective
+dates and `1 / std_ic**2` gives a dispersion-equivalent count. The model's breadth uses the
+signal and return correlations across assets.
+
+**What does a dated IC identify?** For $N\ge2$ and positive contrast variances, demeaning
+removes the common mode. The dated Pearson IC has the sample-correlation law for $N$
+independent Gaussian pairs with population correlation
+$\kappa_x=(a-c)/\sqrt{(1-\rho_s)(1-\rho_r)}$, returned as `selection_correlation`.
+For weak selection and large $N$, the mean dated Pearson IC divided by its standard deviation
+and the per-period selection Sharpe both have leading term $\sqrt{N-1}\,\kappa_x$.
+`compute_expected_dated_rank_ic` converts the selection correlation to the expected finite-sample
+Spearman IC for continuous Gaussian pairs (Xu et al., 2013). If each signal predicts every
+asset equally, $a=c$ and the expected dated IC is zero even though timing can earn the entire
+expected portfolio payoff.
+
+```python
+rank_ic = ic_model.compute_expected_dated_rank_ic(100, model.selection_correlation)
+assert round(rank_ic, 5) == 0.06755
+timing_only = ic_model.compute_signal_portfolio(100, rho_s=0.3, rho_r=0.3, ic=0.05, cross_ic=0.05)
+assert timing_only.selection_correlation == 0.0 and timing_only.selection.mean == 0.0
+assert np.isclose(timing_only.timing.mean, 0.05)
+```
+
+**Unequal weights and covariances.** For $P=\sum_i w_i s_i r_i$,
+`compute_gaussian_signal_moments` takes fixed weights and three covariance blocks in the
+inputs' own units. The signal–return block has signals on rows and subsequent returns on
+columns and can be asymmetric. The assembled joint covariance must be positive semidefinite.
+Pass positional arrays throughout, or pandas objects whose axes match the unique weight index
+in the same order. Weights enter as supplied. Optional `signal_mean` and `return_mean` are
+per-asset vectors. The calculation uses the Gaussian portfolio moments of Firoozye, Tan and
+Zohren (2023).
+
+```python
+moments = ic_model.compute_gaussian_signal_moments(
+    weights=np.array([0.6, 0.4]),
+    signal_cov=np.array([[1.0, 0.3], [0.3, 1.0]]),
+    return_cov=np.array([[1.0, 0.2], [0.2, 1.0]]),
+    signal_return_cov=np.array([[0.05, 0.02], [-0.01, 0.03]]),
+)
+np.testing.assert_allclose([moments.mean, moments.variance], [0.042, 0.549748])
+```
+
+**Annualisation with a persistent signal.** By default `sharpe()` is per period and
+`sharpe(12)` assumes serially uncorrelated monthly payoffs. In the single-asset Gaussian
+AR(1) model, `phi` is the signal persistence and `theta` is the contemporaneous correlation
+of the signal innovation and return surprise. For an $H$-period sum of payoffs, use
+
+$$
+V_H=1+2\sum_{k=1}^{H-1}(1-k/H)\operatorname{Corr}(P_t,P_{t+k}),\qquad
+\mathrm{SR}_H=\sqrt{H/V_H}\,\mathrm{SR}_1.
+$$
+
+In the monthly example below, the first-lag payoff correlation is 0.0933. Over 12 months the
+variance ratio is 1.586 and the corrected Sharpe is 0.274. Omitting `horizon` gives the
+long-run variance ratio, 1.982 in this case.
+
+```python
+serial = dict(ic=0.1, phi=0.9, theta=1.0)
+one = ic_model.compute_signal_portfolio(1, rho_s=0.0, rho_r=0.0, ic=serial['ic'])
+lag_one = ic_model.compute_signal_pnl_autocorrelation(**serial, lag=1)
+vr12 = ic_model.compute_signal_variance_ratio(**serial, horizon=12)
+vr_long = ic_model.compute_signal_variance_ratio(**serial)
+np.testing.assert_allclose([lag_one, vr12, vr_long], [0.0933, 1.586, 1.982], atol=0.0005)
+assert round(one.portfolio.sharpe(12, variance_ratio=vr12), 3) == 0.274
+```
 
 ## Worked example
 
@@ -655,15 +775,15 @@ assert_quoted(expected[1:], [0.0467, 0.2176, 0.215, 0.744, 1.66, 35 / 60],
               [5e-5, 5e-5, 5e-4, 5e-4, 5e-3, 1e-12])
 assert_quoted(mean_ic / std_ic * np.sqrt(365.25 / 31.0), 0.737, 5e-4)  # calendar ratio, <= 5.30.3
 
-# Pearson IC ratio: Fama-MacBeth view, effective breadth and design effect.
+# Compare pooled and Fama–MacBeth t-statistics using the dated Pearson IC dispersion.
 pearson = qis.estimate_ic_ir(result, method='pearson', periods_per_year=12.0).loc['1']
 np.testing.assert_allclose([pearson['mean_IC'], pearson['std_IC']],
                            [beta, ic_pearson.std(ddof=1)], rtol=1e-10)
-breadth = 1.0 / pearson['std_IC'] ** 2
+dispersion_count = 1.0 / pearson['std_IC'] ** 2
 design_effect = (pooled['t_stat'] / pearson['t_stat']) ** 2
-assert_quoted([pearson['IC_IR'], pearson['t_stat'], breadth, design_effect],
+assert_quoted([pearson['IC_IR'], pearson['t_stat'], dispersion_count, design_effect],
               [0.376, 2.91, 20.5, 0.93], [5e-4, 5e-3, 5e-2, 5e-3])
-np.testing.assert_allclose(design_effect, (n_names - 1) / breadth, atol=0.01)
+np.testing.assert_allclose(design_effect, (n_names - 1) / dispersion_count, atol=0.01)
 ```
 
 The rank IC averages 0.0467 with a standard deviation of 0.2176 across the 60 months, so
@@ -676,11 +796,10 @@ below its population value of 0.095. A genuine IC of 0.1 on 20 names over five y
 therefore only marginally detectable.
 
 The Pearson IC series has mean 0.0831, equal to $\hat\beta$, and $\mathcal{T}_{\mathrm{IC}}=2.91$.
-Its standard deviation, 0.221, is close to the pure-noise value $1/\sqrt{19}=0.229$, so the
-effective breadth $1/s(\mathrm{IC})^2=20.5$ per month matches $n_t-1=19$. The design effect
-$(\mathcal{T}_{\beta}/\mathcal{T}_{\mathrm{IC}})^2=0.93$, close to $19/20.5$, confirms that the
-names are independent in this panel, so the pooled and the Fama–MacBeth views agree. On real data
-they usually do not.
+Its standard deviation of 0.221 gives a dispersion-equivalent count of
+$1/s(\mathrm{IC})^2=20.5$. The fixed-basket null gives 19 independent contrasts for 20 names.
+The design effect $(\mathcal{T}_{\beta}/\mathcal{T}_{\mathrm{IC}})^2=0.93$ is close to
+$19/20.5$, so the pooled and Fama–MacBeth t-statistics are similar in this sample.
 
 ```python
 # A constant added to the signal changes no IC but shrinks the no-intercept slope by 1140/2340.
@@ -972,6 +1091,65 @@ for linear correlation. The default minimum is five assets. Inspect `n_assets` a
 to distinguish `insufficient_assets`, `constant_score` and `constant_target` from a measured
 IC of zero. The paired difference requires both same-date ICs to be defined.
 
+#### Per-asset IC, panel covariance and dated dispersion
+
+`compute_per_asset_ic` answers a different question from the dated IC. For one asset
+it correlates its formation scores with its subsequent returns **across dates**. Choose
+Pearson or Spearman and supply the same long observation table, targets and reference as
+for the dated IC. Each usable date has equal weight. Inspect `n_dates` and `status` for
+each asset. A constant score or target gives an undefined IC. The paired difference uses
+the same dates for both targets. An asset-specific IC can reflect both common market
+movements and changes specific to that asset.
+
+In this example, higher-scoring assets outperform their peers on every date. For each
+individual asset, returns fall as its score rises. The two ICs therefore have opposite signs.
+
+```python
+import numpy as np
+import pandas as pd
+from qis.perfstats.signal_ic import (
+    compute_dated_ic_dispersion, compute_matched_signal_ic, compute_per_asset_ic,
+    compute_signal_ic_summary,
+)
+from qis.perfstats.signal_ic_attribution import decompose_signal_covariance
+from qis.plots.derived.signal_ic_plot import generate_signal_ic_factsheet
+
+toy_dates = pd.date_range("2024-01-31", periods=5, freq="ME")
+score_panel = pd.DataFrame([[1, 2, 3], [2, 3, 4], [3, 4, 5], [4, 5, 6]],
+                           index=toy_dates[:-1], columns=["A", "B", "C"])
+return_panel = score_panel.sub(2 * np.arange(4), axis=0).mul(0.01)
+windows = pd.concat({"score": score_panel.stack(), "raw": return_panel.stack()}, axis=1)
+windows = windows.rename_axis(["formation_date", "asset"]).reset_index()
+windows["realisation_date"] = windows.formation_date + pd.offsets.MonthEnd()
+windows["eligible"], windows["horizon"] = True, 1
+ic_spec = dict(signals=["score"], targets=["raw"], reference_target="raw")
+asset_ic = compute_per_asset_ic(windows, min_dates=3, **ic_spec)
+cross_ic = compute_matched_signal_ic(windows, min_obs_per_date=3, **ic_spec)
+parts = decompose_signal_covariance(score_panel, return_panel)
+assert np.allclose(asset_ic.ic, -1) and np.allclose(cross_ic.ic, 1)
+assert np.allclose(compute_dated_ic_dispersion(cross_ic).null_std, 1 / np.sqrt(2))
+assert np.isclose(parts.pooled, parts.persistent + parts.common + parts.within)
+pages = generate_signal_ic_factsheet(compute_signal_ic_summary(cross_ic),
+                                     decision_target="raw", per_asset_ic=asset_ic)
+```
+
+`decompose_signal_covariance` takes two complete, equally weighted date-by-asset panels
+in score and forward-return units. Select and disclose the common asset and date labels
+before calling it. With population divisors, pooled covariance equals the covariance of
+asset means (`persistent`), plus the covariance of date means (`common`), plus the mean
+product of the two panels after removing both effects (`within`). The mean within-date
+covariance is `persistent + within`; the mean within-asset covariance is `common + within`.
+Correlations divide by different standard deviations. For attribution of the mean dated
+Spearman IC itself, use `decompose_rank_ic`.
+
+`compute_dated_ic_dispersion` uses each date with a finite IC once through `as_of`.
+For matched asset counts $N_t$ on those dates, `null_std` is
+$\sqrt{\operatorname{mean}_t[1/(N_t-1)]}$. This is the zero-selection benchmark under
+independent random pairing of ranks, or the Gaussian Pearson null in the equal-correlation
+model. The diagnostic divides the observed sample standard deviation (`ddof=1`) by this
+benchmark. A value of two means twice the reference dispersion. The ratio is descriptive,
+and sampling variation or dependence between dates affects its interpretation.
+
 #### Dated slopes and bucket returns
 
 An IC is dimensionless. Two options of `compute_matched_signal_ic` add dated columns in
@@ -984,19 +1162,49 @@ b=\frac{\sum_i (z_i-\bar z)(y_i-\bar y)}{\sum_i (z_i-\bar z)^2},
 $$
 
 the coefficient of the score in the OLS of the target on that score with intercept, as
-`slope` in target units per score point. It equals the Pearson IC times $s(y)/s(z)$. The same
+`slope` in target units per score point. When both series vary, it equals the Pearson IC
+times $s(y)/s(z)$. With a constant target and a varying score the slope is zero. The same
 option adds `joint_slope`, the coefficient of the score in the OLS of the target on all
 requested scores with intercept,
 $\hat\beta=(\tilde Z^\top\tilde Z)^{-1}\tilde Z^\top\tilde y$ with the centred score matrix
 $\tilde Z$ and centred target $\tilde y$. With one signal it equals `slope`. `joint_slope` is
-missing for every signal of a window and target when a requested score has a status other than
-`ok` there, or when the centred scores are collinear. `n_quantiles=n` adds `quantile_1` to
+missing when the sample is too small or the centred design lacks full column rank. A constant
+hedge has zero coefficients on a full-rank design. On the same assets, the dated slopes satisfy
+$b_{\rm raw}=b_{\rm adjusted}+b_{\rm hedge}$ when the hedge target is raw minus adjusted.
+
+The market hedge payoff in the matched panel is raw minus market-adjusted. Adding squared
+beta as a second formation score lets us check both the single-score and joint fits. A
+flat hedge of 20 basis points on every asset gives zero coefficients for both scores.
+
+```python
+hedge_panel = panel.assign(beta_squared=panel['low_beta'] ** 2,
+                          market_hedge=panel['raw'] - panel['market_adjusted'], flat_hedge=0.002)
+hedge_report = compute_matched_signal_ic(
+    hedge_panel, signals=['low_beta', 'beta_squared'],
+    targets=['raw', 'market_adjusted', 'market_hedge', 'flat_hedge'],
+    reference_target='raw', slopes=True,
+)
+hedge_rows = hedge_report.loc[hedge_report['sample'].eq('common')]
+for field in ['slope', 'joint_slope']:
+    slopes = hedge_rows.pivot(index='signal', columns='target', values=field)
+    np.testing.assert_allclose(slopes['raw'], slopes['market_adjusted'] + slopes['market_hedge'])
+    assert slopes['flat_hedge'].eq(0.0).all()
+flat = hedge_rows.loc[hedge_rows['target'].eq('flat_hedge')]
+assert flat['status'].eq('constant_target').all() and flat['ic'].isna().all()
+```
+
+`ic_minus_reference` for the adjusted target measures the change in predictive association.
+Rank correlations use a new ordering for each target, so their difference has no additive
+return interpretation. A constant score leaves its individual slope undefined. Collinear
+scores leave the joint coefficients undefined even when individual slopes exist.
+
+`n_quantiles=n` adds `quantile_1` to
 `quantile_n`, the equal-weight mean target of the names in each score bucket, with bucket 1
 holding the lowest scores, and `quantile_spread`, `quantile_n` minus `quantile_1`. The buckets
 come from `qis.utils.quantile_buckets.compute_bucket_codes`, the one bucket rule of the
 library. When tied scores leave a bucket empty, the rule raises `EmptyQuantileBucketError` and
-the row reports missing values in all $n+1$ columns. Every optional column is missing on a row
-whose `status` is not `ok`. Scores are used as supplied, so standardise them across names for a
+the row reports missing values in all $n+1$ columns. The bucket columns also require an
+`ok` IC status. Scores are used as supplied, so standardise them across names for a
 slope per standard deviation of the score.
 
 `compute_signal_ic_summary(dated, extra_values=[...])` summarises each named dated column like
@@ -1286,13 +1494,16 @@ returns an overview page and one page per signal for one sample of a report. Eac
 requires one row per drawn key and horizon, so filter the tables to one sample, one weighting
 policy and one group first. A grid cell carries `*` when both bounds are finite and the
 interval excludes zero strictly, `lower > 0` or `upper < 0`, `†` when the estimate has no
-interval, and `—` when the estimate is missing. The functions draw the numbers they receive and
-compute no statistic. The metrics `SignalICMetric.SLOPE`, `SignalICMetric.JOINT_SLOPE` and
+interval, and `—` when the estimate is missing. The panels use the supplied IC estimates.
+The metrics `SignalICMetric.SLOPE`, `SignalICMetric.JOINT_SLOPE` and
 `SignalICMetric.QUANTILE_SPREAD` draw the summaries of the slope and bucket columns in basis
 points. `plot_signal_quantile_returns` draws the mean forward return of each score bucket, one
 line per horizon, and `plot_signal_return_page` puts both slopes, the bucket returns of one
 target and the top-minus-bottom spread on one page. The factsheet adds that page after the IC
-page of each signal when the summary has `mean_slope`.
+page of each signal when the summary has `mean_slope`. Pass `per_asset_ic` for the same
+sample and realisation cutoff to add boxplots of the per-asset correlations by target and
+horizon. The caption identifies full-history, equal-date weighting even when the dated
+summary uses EWMA. Each box labels the number of assets with a defined IC.
 
 ## Implementation in qis
 
@@ -1318,6 +1529,14 @@ page of each signal when the summary has `mean_slope`.
 | Composite figure | Boxplots per horizon, group row when groups exist; title names the fitted model | `qis.plot_signal_diagnostics(result, num_buckets=10, min_obs_per_asset=12)` |
 | Estimate and plot | `estimate_signal_diagnostics`, then the composite figure | `qis.plot_signal_diagnostics_for_returns(asset_returns_dict, signal, horizons=(1, 2, 3, 6))` |
 | Per-asset $\beta$ by horizon | `compute_per_asset_betas`, boxes coloured by native cadence | `qis.plot_signal_diagnostics_beta_boxplot(asset_returns_dict, signal, horizons=(1, 2, 3, 6), hue='asset_freq')` |
+
+Import the analytical functions explicitly from `qis.perfstats.signal_ic_model` in the
+QIS development checkout. The [predicted Sharpe example](#predicted-sharpe-of-a-signal-weighted-portfolio)
+uses specified moments. For dated estimates from observed returns, import
+`compute_matched_signal_ic` from `qis.perfstats.signal_ic` and pass `slopes=True`.
+The API reference gives the signatures for the
+{doc}`equal-correlation model <api/generated/qis.perfstats.signal_ic_model.compute_signal_portfolio>` and
+{doc}`general Gaussian moments <api/generated/qis.perfstats.signal_ic_model.compute_gaussian_signal_moments>`.
 
 The estimators are in
 [signal_diagnostics.py](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/perfstats/signal_diagnostics.py)
@@ -1378,9 +1597,10 @@ not the estimator's `(1, 3, 6)`, and they use the estimator's defaults for `fit_
 - **Pooled ICs.** `IC_pearson` and `IC_spearman` correlate across dates as well as names, are
   diluted by a signal level that drifts through time, and are not the means of the per-date ICs;
   read `mean_IC` from `qis.estimate_ic_ir` for the latter.
-- **Association, not a backtest.** The diagnostics ignore costs, turnover, capacity and position
-  limits. A significant IC is a necessary condition for a profitable strategy, not a sufficient
-  one; see [portfolio backtesting](portfolio_backtesting.md).
+- **Selection and realised performance.** A dated IC measures cross-sectional association. A
+  strategy can earn a positive expected payoff from timing with zero expected dated IC. To
+  assess realised performance under costs, turnover and position limits, use a portfolio
+  backtest. [Portfolio backtesting](portfolio_backtesting.md)
 
 ### Pitfalls
 
@@ -1430,3 +1650,5 @@ not the estimator's `(1, 3, 6)`, and they use the estimator's defaults for `fit_
 5. Kish, L. (1965). *Survey Sampling*. Wiley. Defines the design effect of clustered samples used to compare the pooled and per-date t-statistics.
 6. Newey, W. K., and West, K. D. (1987). A Simple, Positive Semi-Definite, Heteroskedasticity and Autocorrelation Consistent Covariance Matrix. *Econometrica*, 55(3), 703–708. [Working paper and published-version record](https://www.nber.org/papers/t0055). Provides the HAC alternative to non-overlapping sampling.
 7. Sepp, A. qis: Performance analytics, portfolio backtesting, risk analysis, and factsheet reporting in Python. [Software citation metadata](https://github.com/ArturSepp/QuantInvestStrats/blob/main/CITATION.cff).
+8. Firoozye, N., Tan, V., and Zohren, S. (2023). Canonical portfolios: Optimal asset and signal combination. *Journal of Banking & Finance*, 154, 106952. [DOI: 10.1016/j.jbankfin.2023.106952](https://doi.org/10.1016/j.jbankfin.2023.106952).
+9. Xu, W., Hou, Y., Hung, Y. S., and Zou, Y. (2013). A comparative analysis of Spearman’s rho and Kendall’s tau in normal and contaminated normal models. *Signal Processing*, 93(1), 261–276. [DOI: 10.1016/j.sigpro.2012.08.005](https://doi.org/10.1016/j.sigpro.2012.08.005).

@@ -1,4 +1,4 @@
-"""Cross-fitted hedge diagnostics and persistent/within-asset attribution of mean rank IC."""
+"""Cross-fitted hedge diagnostics, dated rank IC attribution and two-way panel covariance."""
 from collections.abc import Sequence
 from typing import Mapping, Optional, Tuple
 
@@ -308,3 +308,41 @@ def decompose_rank_ic(scores: pd.DataFrame, outcomes: pd.DataFrame,
     result['persistent'] = mass * mean_a * mean_b
     result['within'] = ((a - mean_a) * (b - mean_b)).mul(w, axis=0).sum(min_count=1)
     return result
+
+
+def decompose_signal_covariance(scores: pd.DataFrame, outcomes: pd.DataFrame) -> pd.Series:
+    """Split pooled score–return covariance into asset, date and interaction components.
+
+    Args:
+        scores: Balanced dates-by-assets panel of formation scores in their original units.
+        outcomes: Forward returns indexed by the same formation dates and asset labels.
+            The order of the labels may differ.
+
+    Returns:
+        A Series in score times return units. With equal weight per cell and population
+        divisors, pooled = persistent + common + within. Persistent is the covariance of
+        asset means, common is the covariance of date means, and within is the mean
+        product of the two-way demeaned panels. The full-period means are descriptive.
+
+    Raises:
+        ValueError: For empty, duplicated or mismatched axes, or nonfinite or complex values.
+    """
+    if (scores.empty or not scores.index.is_unique or not scores.columns.is_unique
+            or not outcomes.index.is_unique or not outcomes.columns.is_unique
+            or scores.shape != outcomes.shape or not scores.index.isin(outcomes.index).all()
+            or not scores.columns.isin(outcomes.columns).all()):
+        raise ValueError('expected nonempty panels with matching unique date and asset labels')
+    components = []
+    for panel in (scores, outcomes.reindex(index=scores.index, columns=scores.columns)):
+        if any(pd.api.types.is_complex_dtype(dtype) for dtype in panel.dtypes):
+            raise ValueError('the balanced panel must contain finite real values')
+        values = panel.to_numpy(dtype=float, na_value=np.nan)
+        if not np.isfinite(values).all():
+            raise ValueError('the balanced panel must contain finite real values on every date')
+        shifted = values - values[0, 0]
+        centered = shifted - shifted.mean()
+        asset = centered.mean(axis=0)
+        date = centered.mean(axis=1, keepdims=True)
+        components.append((centered, asset, date, centered - asset - date))
+    return pd.Series([np.mean(x * y) for x, y in zip(*components)],
+                     index=['pooled', 'persistent', 'common', 'within'], name='covariance')

@@ -213,6 +213,33 @@ def _thirty_windows():
     return dates, panel, common_names
 
 
+@pytest.mark.parametrize('method', ['pearson', 'spearman'])
+def test_hedge_slopes_add_even_when_the_hedge_ic_is_undefined(method):
+    panel = _window().iloc[:5].copy()
+    panel['hedge'] = 0.125
+    panel['adjusted'] = panel.raw - panel.hedge
+    args = dict(signals=['low_beta', 'momentum'], targets=['raw', 'adjusted', 'hedge'],
+                reference_target='raw', method=method, slopes=True)
+    rows = compute_matched_signal_ic(panel, **args).query("sample == 'common'")
+    hedge = rows.loc[rows.target == 'hedge']
+    assert hedge.status.eq('constant_target').all() and hedge.ic.isna().all()
+    assert (hedge[['slope', 'joint_slope']] == 0.0).all().all()
+    for field in ['slope', 'joint_slope']:
+        wide = rows.pivot(index='signal', columns='target', values=field)
+        np.testing.assert_allclose(wide.raw, wide.adjusted + wide.hedge)
+
+    # IC's numerical target tolerance must not erase a small, identifiable slope.
+    panel['hedge'] = panel.low_beta * 1e-18
+    tiny = compute_matched_signal_ic(panel, **args).query(
+        "sample == 'common' and target == 'hedge' and signal == 'low_beta'").iloc[0]
+    assert tiny.status == 'constant_target'
+    np.testing.assert_allclose([tiny.slope, tiny.joint_slope], 1e-18, atol=0, rtol=1e-12)
+
+    panel['momentum'] = panel.low_beta
+    collinear = compute_matched_signal_ic(panel, **args).query("target == 'hedge'")
+    assert collinear.slope.notna().all() and collinear.joint_slope.isna().all()
+
+
 def test_slopes_against_direct_regressions():
     dates, panel, names = _thirty_windows()
     args = dict(signals=SIGNALS, targets=TARGETS, reference_target='raw')
@@ -244,7 +271,8 @@ def test_slopes_against_direct_regressions():
     constant = common.loc[common.formation_date == dates[7]]
     assert constant.loc[constant.signal == 'value', 'slope'].isna().all()
     assert constant.joint_slope.isna().all() and len(constant) == 4
-    assert dated.loc[dated.status != 'ok', ['slope', 'joint_slope']].isna().all().all()
+    undefined = dated.status.isin(['constant_score', 'insufficient_assets'])
+    assert dated.loc[undefined, ['slope', 'joint_slope']].isna().all().all()
 
     single = compute_matched_signal_ic(panel, signals=['quality'], targets=TARGETS,
                                        reference_target='raw', slopes=True)

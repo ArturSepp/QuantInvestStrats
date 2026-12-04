@@ -9,9 +9,20 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- `forecast_portfolio_variances` projects each dated covariance onto shared opening
+  portfolios. `compare_covariance_forecasts` reports the Barra bias statistic, Menchero Q,
+  QLIKE, matched coverage and paired Bartlett HAC intervals against a reference model.
+- `compute_per_asset_ic` measures each asset's score–return correlation over matched dates.
+  Pass its table as `per_asset_ic` to `generate_signal_ic_factsheet` for boxplots by horizon
+  and target. `decompose_signal_covariance` splits balanced-panel covariance into persistent,
+  common and within components. `compute_dated_ic_dispersion` compares observed dispersion
+  with the zero-selection benchmark for the actual asset counts.
 - `qis.perfstats.forward_return_targets` provides `compute_forward_return_targets` and
   `ForwardReturnAdjustment` for raw and factor-adjusted holding-period returns with signed
   exposures frozen at formation. `ForwardTargetStatus` records availability by asset and window.
+- `qis.perfstats.signal_ic_model` computes Gaussian signal-weighted portfolio moments,
+  timing and selection Sharpes, effective breadth, the expected dated rank IC, and
+  finite-horizon or long-run variance ratios for a single-asset AR(1) signal.
 - `qis.perfstats.signal_ic` provides `compute_matched_signal_ic` for comparing scores on
   matched assets and `compute_signal_ic_summary` for full-history, rolling and EWMA estimates
   through a realisation cutoff. `SignalICReport` includes dated weights and pointwise HAC
@@ -49,6 +60,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- `compute_matched_signal_ic(slopes=True)` reports zero OLS slopes for a constant hedge on
+  an identified design and retains the `constant_target` status for its undefined IC.
 - Holdings-based benchmark beta and attribution now select the latest holdings on or before
   each instrument-price date even when the holdings arrive in reverse or shuffled order.
 - `compute_portfolio_vol` now processes out-of-order returns and weights chronologically
