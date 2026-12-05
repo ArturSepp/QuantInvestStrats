@@ -47,3 +47,21 @@ def test_signal_writer_requires_a_defined_topic(tmp_path):
             assert pdf.get_pagecount() == 1
     finally:
         plt.close(fig)
+
+
+def test_net_rank_sleeve_links_to_its_offline_definition_and_stable_cost_method(tmp_path):
+    path = tmp_path / "sleeve.pdf"
+    fig = plt.figure()
+    try:
+        with SignalPdfPages(path) as pdf:
+            pdf.savefig(fig, topic="net-rank-sleeve")
+    finally:
+        plt.close(fig)
+    guide, = tmp_path.glob("*.html")
+    assert 'id="net-rank-sleeve"' in guide.read_text(encoding="utf-8")
+    urls = re.findall(rb"/URI\s*\(([^)]*)\)", path.read_bytes())
+    assert [url.decode() for url in urls] == [
+        f"{guide.name}#net-rank-sleeve",
+        "https://quantinveststrats.readthedocs.io/en/stable/"
+        "portfolio_backtesting.html#rebalancing-and-costs",
+    ]

@@ -55,6 +55,8 @@ below the breadth requirement gives an unavailable IC.
 Full-history, rolling and exponentially weighted estimates use the policies described in
 [Weighting and stability](#weighting-and-stability). An interval or significance marker on
 the mean refers to uncertainty across dates. A blank interval can accompany a defined mean.
+For the slope and top-minus-bottom quintile return shown beside the equity IC, see
+[Cross-sectional slopes and bucket returns](#cross-sectional-slopes-and-bucket-returns).
 
 ## Matched return adjustments
 
@@ -79,6 +81,21 @@ scores fixed. A bucket return averages outcomes within a score quantile on one
 date. The spread subtracts the lowest bucket from the highest. Average these
 dated statistics under the displayed weighting policy. Multiplication by 10,000
 expresses returns in basis points and slopes in basis points per score point.
+
+## Net rank sleeve
+
+The equity pilot forms an equal-weight portfolio of top-quintile stocks at each decision.
+It starts with 100 in cash and holds units between trades. An unquoted holding keeps its
+units and reserves capital. A dated cash settlement releases that capital without a fee.
+The holdings column counts stocks with nonzero units after trading.
+
+Traded / NAV is the sum of absolute purchase and sale values, excluding cash settlements,
+divided by pre-trade NAV at the decision close. Each traded dollar costs 10 basis points,
+including the opening purchases. Cost (bp) divides the fees since the previous decision
+by the previous closing NAV and multiplies by 10,000. Net return is the change in closing
+NAV divided by the previous closing NAV, using 100 as the opening reference. Cash earns
+zero and the final mark carries no liquidation charge. The benchmark curve rebases the
+gross total-return index to 100 and its return uses the same decision closes.
 
 ## Coverage and dated history
 

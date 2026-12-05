@@ -15,6 +15,7 @@ padding:.6rem 1rem}code{overflow-wrap:anywhere}
 <li><a href="#cross-sectional-rank-ic">Cross-sectional rank IC</a></li>
 <li><a href="#matched-return-adjustments">Matched return adjustments</a></li>
 <li><a href="#cross-sectional-slopes-and-bucket-returns">Cross-sectional slopes and bucket returns</a></li>
+<li><a href="#net-rank-sleeve">Net rank sleeve</a></li>
 <li><a href="#coverage-and-dated-history">Coverage and dated history</a></li>
 <li><a href="#weighting-and-stability">Weighting and stability</a></li>
 <li><a href="#beta-reuse">Beta reuse</a></li>
@@ -77,7 +78,9 @@ inside the class. Total ranks the entire eligible population. A constant rank or
 below the breadth requirement gives an unavailable IC.</p>
 <p>Full-history, rolling and exponentially weighted estimates use the policies described in
 <a href="#weighting-and-stability">Weighting and stability</a>. An interval or significance marker on
-the mean refers to uncertainty across dates. A blank interval can accompany a defined mean.</p>
+the mean refers to uncertainty across dates. A blank interval can accompany a defined mean.
+For the slope and top-minus-bottom quintile return shown beside the equity IC, see
+<a href="#cross-sectional-slopes-and-bucket-returns">Cross-sectional slopes and bucket returns</a>.</p>
 <h2 id="matched-return-adjustments">Matched return adjustments</h2>
 <p>The common-sample panel compares targets on the same eligible names and forward window.
 Raw can mean log total return in an ETF report or reference-currency log return above cash
@@ -97,6 +100,18 @@ scores fixed. A bucket return averages outcomes within a score quantile on one
 date. The spread subtracts the lowest bucket from the highest. Average these
 dated statistics under the displayed weighting policy. Multiplication by 10,000
 expresses returns in basis points and slopes in basis points per score point.</p>
+<h2 id="net-rank-sleeve">Net rank sleeve</h2>
+<p>The equity pilot forms an equal-weight portfolio of top-quintile stocks at each decision.
+It starts with 100 in cash and holds units between trades. An unquoted holding keeps its
+units and reserves capital. A dated cash settlement releases that capital without a fee.
+The holdings column counts stocks with nonzero units after trading.</p>
+<p>Traded / NAV is the sum of absolute purchase and sale values, excluding cash settlements,
+divided by pre-trade NAV at the decision close. Each traded dollar costs 10 basis points,
+including the opening purchases. Cost (bp) divides the fees since the previous decision
+by the previous closing NAV and multiplies by 10,000. Net return is the change in closing
+NAV divided by the previous closing NAV, using 100 as the opening reference. Cash earns
+zero and the final mark carries no liquidation charge. The benchmark curve rebases the
+gross total-return index to 100 and its return uses the same decision closes.</p>
 <h2 id="coverage-and-dated-history">Coverage and dated history</h2>
 <p>One point in the history is the IC for one completed window, plotted at realisation.
 Formation membership and scores must have been available before the forward return. A missing
