@@ -13,9 +13,6 @@ GUIDE = "signal_report_statistics.html"
 STABLE_DOCS = "https://quantinveststrats.readthedocs.io/en/stable"
 ONLINE_GUIDE = f"{STABLE_DOCS}/{GUIDE}"
 _ONLINE_TOPICS = {
-    "dated-signal-payoff": (
-        f"{ONLINE_GUIDE}#weighting-and-stability", "Online: date weights and HAC",
-    ),
     "net-rank-sleeve": (
         f"{STABLE_DOCS}/portfolio_backtesting.html#rebalancing-and-costs",
         "Online: rebalancing and costs",

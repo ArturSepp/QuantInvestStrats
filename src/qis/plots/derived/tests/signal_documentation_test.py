@@ -12,10 +12,12 @@ from qis.plots.derived.signal_documentation import SignalPdfPages, signal_page
 def test_signal_links_follow_the_figures_and_preserve_plain_pages(tmp_path):
     first = signal_page(plt.figure(), "per-asset-ic-and-beta")
     second = signal_page(plt.figure(), "minimum-history-sensitivity")
+    payoff = signal_page(plt.figure(), "dated-signal-payoff")
     plain = plt.figure()
     try:
         path = save_figs_to_pdf(
-            {"plain": plain, "second": second, "missing": None, "first": first, "again": first},
+            {"plain": plain, "second": second, "missing": None, "first": first,
+             "payoff": payoff, "again": first},
             "report", local_path=str(tmp_path), add_current_date=False,
         )
         assert not first.texts and not second.texts
@@ -23,7 +25,8 @@ def test_signal_links_follow_the_figures_and_preserve_plain_pages(tmp_path):
         html = guide.read_text(encoding="utf-8")
         # Matplotlib writes the /URI actions outside the compressed drawing streams.
         urls = re.findall(rb"/URI\s*\(([^)]*)\)", Path(path).read_bytes())
-        expected = ["minimum-history-sensitivity", "per-asset-ic-and-beta", "per-asset-ic-and-beta"]
+        expected = ["minimum-history-sensitivity", "per-asset-ic-and-beta",
+                    "dated-signal-payoff", "per-asset-ic-and-beta"]
         online = "https://quantinveststrats.readthedocs.io/en/stable/signal_report_statistics.html"
         assert [url.decode() for url in urls] == [
             f"{base}#{part}" for part in expected for base in (guide.name, online)
@@ -31,7 +34,7 @@ def test_signal_links_follow_the_figures_and_preserve_plain_pages(tmp_path):
         for part in set(expected):
             assert f'id="{part}"' in html
     finally:
-        for fig in (first, second, plain):
+        for fig in (first, second, payoff, plain):
             plt.close(fig)
 
 

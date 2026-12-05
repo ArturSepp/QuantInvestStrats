@@ -7,6 +7,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.3.0] - 2026-12-05
+
 ### Added
 
 - Formation-time score standardisation and optional dated payoff, timing and selection
@@ -15,7 +17,9 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `rolling_signal_monitor` supports the historical uncentred statistic and the centred
   rolling Pearson IC. `paired_signal_inference` supplies legacy matched IC and beta
   diagnostics, with their zero-skill simulation results documented in the statistics guide.
-- `SignalPdfPages` writes page-specific statistics links and a portable guide.
+- `SignalPdfPages` links dated payoff pages to the payoff definition in both the
+  stable statistics guide and its portable offline edition. The equity rank-sleeve
+  page links to the stable rebalancing and costs methodology.
   `tools/link_report_documentation.py` adds those links to existing reports.
 
 - `forecast_portfolio_variances` projects each dated covariance onto shared opening
