@@ -7,6 +7,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- Brinson attribution now subtracts grouped integer weights without unsigned wraparound
+  when a strategy holds less of a group than its benchmark.
+
 ## [6.3.0] - 2026-12-05
 
 ### Added

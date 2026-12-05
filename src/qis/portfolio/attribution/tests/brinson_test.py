@@ -37,6 +37,42 @@ def test_identical_sector_returns_have_no_selection():
     assert totals.loc['Total Sum', 'Total\nActive'] == pytest.approx(.02)
 
 
+@pytest.mark.parametrize('weight_dtype', ['uint8', 'uint64', 'UInt8'])
+@pytest.mark.parametrize('merged', [False, True])
+@pytest.mark.parametrize('linked', [False, True])
+def test_brinson_unsigned_weights_reconcile_to_active_return(weight_dtype, merged, linked):
+    """The strategy holds only bonds and the benchmark holds only equity."""
+    dates = pd.date_range('2025-01-31', periods=3, freq='ME')
+    assets = ['Stock A', 'Stock B', 'Bond']
+    groups = pd.Series(['Equity', 'Equity', 'Bonds'], index=assets)
+    sw = pd.DataFrame([[0, 0, 1]] * 3, index=dates, columns=assets, dtype=weight_dtype)
+    bw = pd.DataFrame([[1, 0, 0]] * 3, index=dates, columns=assets, dtype=weight_dtype)
+    sp = pd.DataFrame([[0, 0, .02], [0, 0, -.01], [0, 0, .03]], index=dates, columns=assets)
+    bp = pd.DataFrame([[.01, 0, 0], [.02, 0, 0], [-.01, 0, 0]], index=dates, columns=assets)
+
+    totals, effects, allocation, _, _ = compute_brinson_attribution_table(
+        bp, sp, sw, bw, group_data=groups, is_linked=linked, is_exclude_interaction_term=merged)
+
+    assert allocation.loc[dates[0], 'Equity'] == pytest.approx(-.01)
+    # Linked prefixes are strategy wealth minus benchmark wealth, both starting at one.
+    expected = [.01, -.0204, .020196] if linked else [.01, -.02, .02]
+    np.testing.assert_allclose(effects.sum(axis=1).cumsum(), expected)
+    assert totals.loc['Total Sum', 'Total\nActive'] == pytest.approx(expected[-1])
+
+
+@pytest.mark.parametrize('strategy_dtype', ['uint64', 'int64'])
+def test_brinson_subtracts_wide_integer_weights_before_float_conversion(strategy_dtype):
+    """Cover adjacent weights that round to the same float and a difference below int64 minimum."""
+    dates = pd.date_range('2025-01-31', periods=2, freq='ME')
+    sw = pd.DataFrame({'Equity': [2**63 - 1, 0]}, index=dates, dtype=strategy_dtype)
+    bw = pd.DataFrame({'Equity': [2**63, 2**64 - 1]}, index=dates, dtype='uint64')
+    pnl = pd.DataFrame({'Equity': [1.0, 1.0]}, index=dates)
+    _, _, allocation, _, _ = compute_brinson_attribution_table(
+        pnl, pnl, sw, bw, group_data=pd.Series({'Equity': 'Equity'}), is_linked=False)
+
+    np.testing.assert_array_equal(allocation['Equity'], [-1 / 2**63, -1.0])
+
+
 def test_brinson_uses_sector_returns_not_weighted_contributions():
     """Single-period allocation matches the textbook BHB equation."""
     inputs, sr, br = _inputs()
