@@ -1,0 +1,49 @@
+"""Check the actual annotations produced by the standard and signal PDF writers."""
+import re
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import pytest
+
+from qis.file_utils import save_figs_to_pdf
+from qis.plots.derived.signal_documentation import SignalPdfPages, signal_page
+
+
+def test_signal_links_follow_the_figures_and_preserve_plain_pages(tmp_path):
+    first = signal_page(plt.figure(), "per-asset-ic-and-beta")
+    second = signal_page(plt.figure(), "minimum-history-sensitivity")
+    plain = plt.figure()
+    try:
+        path = save_figs_to_pdf(
+            {"plain": plain, "second": second, "missing": None, "first": first, "again": first},
+            "report", local_path=str(tmp_path), add_current_date=False,
+        )
+        assert not first.texts and not second.texts
+        guide, = tmp_path.glob("*.html")
+        html = guide.read_text(encoding="utf-8")
+        # Matplotlib writes the /URI actions outside the compressed drawing streams.
+        urls = re.findall(rb"/URI\s*\(([^)]*)\)", Path(path).read_bytes())
+        expected = ["minimum-history-sensitivity", "per-asset-ic-and-beta", "per-asset-ic-and-beta"]
+        online = "https://quantinveststrats.readthedocs.io/en/latest/signal_report_statistics.html"
+        assert [url.decode() for url in urls] == [
+            f"{base}#{part}" for part in expected for base in (guide.name, online)
+        ]
+        for part in set(expected):
+            assert f'id="{part}"' in html
+    finally:
+        for fig in (first, second, plain):
+            plt.close(fig)
+
+
+def test_signal_writer_requires_a_defined_topic(tmp_path):
+    fig = plt.figure()
+    try:
+        with SignalPdfPages(tmp_path / "report.pdf") as pdf:
+            with pytest.raises(ValueError, match="no documentation topic"):
+                pdf.savefig(fig)
+            with pytest.raises(ValueError, match="Unknown signal"):
+                pdf.savefig(fig, topic="absent")
+            pdf.savefig(fig, topic="beta-reuse")
+            assert pdf.get_pagecount() == 1
+    finally:
+        plt.close(fig)

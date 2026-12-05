@@ -12,7 +12,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import matplotlib.pyplot as plt
-from matplotlib.backends.backend_pdf import PdfPages
+from qis.plots.derived.signal_documentation import SignalPdfPages, signal_page
 import numpy as np
 import pandas as pd
 
@@ -72,7 +72,7 @@ def sensitivity_report(summary, lookbacks, ewma_span, rolling_span, *, horizons=
         ax.legend(frameon=False)
     axes[0].set_ylabel('Mean rank IC on two-factor returns')
     fig.suptitle('Sensitivity to history and momentum lookback', fontsize=17)
-    return fig
+    return signal_page(fig, 'weighting-and-stability')
 
 
 def dated_report(dated):
@@ -96,7 +96,7 @@ def dated_report(dated):
         ax.legend(frameon=False, loc='lower right', ncol=2)
         ax.grid(axis='y', alpha=0.22)
     fig.suptitle('When did the signal work, and on how many assets?', fontsize=17)
-    return fig
+    return signal_page(fig, 'coverage-and-dated-history')
 
 
 def native_reports(quarterly, low_beta):
@@ -158,7 +158,7 @@ def stability_report(tables, *, horizon_label='Qtrs', grid='quarterly'):
         ax.axis('off')
     fig.suptitle(f'How stable are the raw-return ICs?\nFull history on the {grid} grid',
                  fontsize=16)
-    return fig
+    return signal_page(fig, 'weighting-and-stability')
 
 
 def run_local(local: Locals, *, output_path=None, ewma_span: float = 24,
@@ -218,7 +218,7 @@ def run_local(local: Locals, *, output_path=None, ewma_span: float = 24,
             plt.show()
             return
         path = Path(get_output_path(output_path))
-        with PdfPages(path / 'signal_validation.pdf') as pdf:
+        with SignalPdfPages(path / 'signal_validation.pdf') as pdf:
             for fig in figures:
                 pdf.savefig(fig)
         tables.update(forward_targets=targets, matched_summary=summary,

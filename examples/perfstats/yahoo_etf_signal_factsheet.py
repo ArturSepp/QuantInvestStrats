@@ -7,7 +7,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import matplotlib.pyplot as plt
-from matplotlib.backends.backend_pdf import PdfPages
+from qis.plots.derived.signal_documentation import SignalPdfPages, signal_page
 from matplotlib.layout_engine import ConstrainedLayoutEngine
 from matplotlib.ticker import FormatStrFormatter, MaxNLocator
 from matplotlib.transforms import Bbox
@@ -75,7 +75,7 @@ def overview(common, ewma_span):
     ]
     for y, line in zip((.222, .169, .116), lines):
         fig.text(.07, y, line, fontsize=12)
-    return fig
+    return signal_page(fig, 'matched-return-adjustments')
 
 
 def horizon_page(common, ewma_span, warmup_periods):
@@ -105,7 +105,7 @@ def horizon_page(common, ewma_span, warmup_periods):
              f'Inference requires {warmup_periods} effective dates and estimable variance.',
              ha='center', fontsize=10)
     fig.subplots_adjust(left=0.09, right=0.97, bottom=0.12, top=0.85, hspace=0.18, wspace=0.09)
-    return fig
+    return signal_page(fig, 'matched-return-adjustments')
 
 
 def history_and_coverage(dated, members):
@@ -130,7 +130,7 @@ def history_and_coverage(dated, members):
     ax.table(cellText=members.reset_index().to_numpy(), colLabels=['ETF', '1M', '3M', '6M', '12M'],
              cellLoc='center', bbox=[.03, .24, .94, .52], edges='horizontal').set_fontsize(12)
     fig.suptitle('Realised rank IC and ETF coverage', fontsize=20)
-    return fig
+    return signal_page(fig, 'coverage-and-dated-history')
 
 
 def rank_attribution_tables(panel, report):
@@ -193,7 +193,7 @@ def reuse_page(report, ewma_span):
     ax.text(0, .018, 'Hold each fold’s score fixed, switch the hedge fit, then reverse the '
             'folds. Each holding window contributes one averaged pair.', transform=ax.transAxes,
             fontsize=12)
-    return fig
+    return signal_page(fig, 'beta-reuse')
 
 
 def attribution_page(summary, ewma_span):
@@ -216,7 +216,7 @@ def attribution_page(summary, ewma_span):
     ax.text(0, .018, 'Persistent measures alignment of each ETF’s average score and return '
             'ranks. Within ETF measures their co-movement around those averages.',
             fontsize=12, transform=ax.transAxes)
-    return fig
+    return signal_page(fig, 'rank-attribution')
 
 
 def export_factsheet(daily, output_dir, *, ewma_span=36, rolling_span=36, warmup_periods=12):
@@ -311,16 +311,18 @@ def export_factsheet(daily, output_dir, *, ewma_span=36, rolling_span=36, warmup
     pdf_path = out / 'etf_signal_validation.pdf'
     archive_path = out / 'etf_signal_validation_tables.zip'
     try:
-        with PdfPages(pdf_path, metadata={'Title': 'ETF signal validation | SPY and TLT'}) as pdf:
+        metadata = {'Title': 'ETF signal validation | SPY and TLT'}
+        with SignalPdfPages(pdf_path, metadata=metadata) as pdf:
             for number, (fig, note) in enumerate(pages, start=1):
                 fig.set_size_inches(15, 9)
                 layout = fig.get_layout_engine()
                 if isinstance(layout, ConstrainedLayoutEngine):
                     layout.set(rect=(.035, .02, .93, .95))
                 fig.text(.04, -.043, note, fontsize=9, color='#334854')
+                controls = fig.get_url().endswith(('#beta-reuse', '#rank-attribution'))
                 fig.text(.04, -.071, 'QIS signal diagnostics', fontsize=9,
                          color='#305375', url=(DOCS + '#beta-reuse-and-rank-attribution'
-                                              if number in (3, 4) else DOCS))
+                                              if controls else DOCS))
                 fig.text(.96, -.071, f'{number} / {len(pages)}', ha='right', fontsize=9)
                 pdf.savefig(fig, bbox_inches=Bbox.from_extents(0, -.78, 15, 9))
         with ZipFile(archive_path, 'w', ZIP_DEFLATED) as archive:

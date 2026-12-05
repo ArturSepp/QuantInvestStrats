@@ -23,7 +23,6 @@ import matplotlib.pyplot as plt
 from os import listdir
 from os.path import isfile, join
 from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple, Union, Literal
-from matplotlib.backends.backend_pdf import PdfPages
 from enum import Enum
 
 from qis.local_path import (
@@ -1117,15 +1116,12 @@ def save_figs_to_pdf(figs: Union[List[plt.Figure], Dict[str, plt.Figure]],
 
     file_path = get_local_file_path(file_name=file_name, file_type=FileTypes.PDF, local_path=local_path)
 
-    with PdfPages(file_path) as pdf:
-        if isinstance(figs, Dict):
-            for _, fig in figs.items():
-                if fig is not None:
-                    pdf.savefig(fig, orientation=orientation)
-        else:
-            for fig in figs:
-                if fig is not None:
-                    pdf.savefig(fig, orientation=orientation)
+    from qis.plots.derived.signal_documentation import SignalPdfPages
+
+    with SignalPdfPages(file_path, allow_untagged=True) as pdf:
+        for fig in figs.values() if isinstance(figs, dict) else figs:
+            if fig is not None:
+                pdf.savefig(fig, orientation=orientation)
     print(f"""<a href=r"{file_path}">link</a>""")
     print(f"created PDF doc: {file_path}")
     return file_path

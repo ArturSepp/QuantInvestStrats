@@ -40,6 +40,7 @@ import pandas as pd
 import qis.plots.utils as put
 from qis.perfstats.signal_ic import SignalICReport
 from qis.plots.heatmap import plot_heatmap
+from qis.plots.derived.signal_documentation import signal_page
 from qis.plots.table import plot_df_table
 
 UNAVAILABLE = '\u2014'  # printed for a missing estimate
@@ -521,7 +522,7 @@ def plot_signal_return_page(
     except BaseException:
         plt.close(fig)
         raise
-    return fig
+    return signal_page(fig, 'cross-sectional-slopes-and-bucket-returns')
 
 
 def _format_stat(value: Any, spec: str) -> str:
@@ -663,7 +664,7 @@ def plot_signal_ic_page(
     except BaseException:
         plt.close(fig)
         raise
-    return fig
+    return signal_page(fig, 'matched-return-adjustments')
 
 
 def _policy_text(summary: pd.DataFrame) -> str:
@@ -818,7 +819,7 @@ def generate_signal_ic_factsheet(
     figures = []
     try:
         fig, axes = plt.subplots(1, len(targets), figsize=figsize, squeeze=False)
-        figures.append(fig)
+        figures.append(signal_page(fig, 'cross-sectional-rank-ic'))
         for ax, (target, name) in zip(axes[0], targets):
             plot_signal_ic_grid(summary.loc[summary['target'].eq(target)], rows='signal',
                                 metric=SignalICMetric.IC, labels=dict(signals),
@@ -841,7 +842,7 @@ def generate_signal_ic_factsheet(
                 block = asset_rows.loc[asset_rows['signal'].eq(signal)]
                 fig, axes = plt.subplots(1, len(targets), figsize=figsize, sharey=True,
                                          squeeze=False)
-                figures.append(fig)
+                figures.append(signal_page(fig, 'per-asset-ic-and-beta'))
                 for ax, (target, label), color in zip(axes[0], targets, palette):
                     _draw_asset_ic_boxes(ax, block.loc[block['target'].eq(target)], color,
                                          label, horizon_unit)

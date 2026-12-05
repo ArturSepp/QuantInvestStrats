@@ -3,6 +3,8 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
+from qis.plots.derived.signal_documentation import signal_page
+
 
 def paired_signal_figures(report, *, title, candidate, reference, target_labels, target_unit):
     """Yield pages of paired Pearson IC and standardized-beta effects with adjusted inference.
@@ -63,7 +65,7 @@ def paired_signal_figures(report, *, title, candidate, reference, target_labels,
                      "for each metric and target.", size=9)
             fig.text(.065, .079, "Lag is in decision periods. A dash indicates insufficient "
                      "coverage; an unbounded interval indicates too many undefined draws.", size=9)
-            yield fig
+            yield signal_page(fig, "paired-ic-and-standardised-beta")
 
 
 def _history_table(ax, values, headers, widths):
@@ -162,4 +164,4 @@ def _history_pages(sensitivity, comparison, primary_min_dates, target_label, lag
             fig.text(.055, .085, "Counts are shared when equal and shown as IC / beta when they "
                      "differ. A dash means unavailable. Unbounded beta intervals reflect "
                      "undefined draws.", fontsize=9)
-            yield fig
+            yield signal_page(fig, "minimum-history-sensitivity")

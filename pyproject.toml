@@ -142,7 +142,7 @@ exclude = [
 ]
 
 [tool.setuptools.package-data]
-qis = ["*.yaml", "README.md", "docs/*.md"]
+qis = ["*.yaml", "README.md", "docs/*.md", "plots/derived/signal_report_statistics.html"]
 
 [tool.pytest.ini_options]
 # tests live inside the package, in src/qis/<subpackage>/tests/, not in a top-level tests/

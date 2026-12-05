@@ -43,6 +43,7 @@ from qis.perfstats.signal_diagnostics import (
     estimate_signal_diagnostics,
 )
 from qis.plots.boxplot import df_boxplot_by_classification_var, plot_box
+from qis.plots.derived.signal_documentation import signal_page
 from qis.utils.quantile_buckets import EmptyQuantileBucketError, compute_bucket_codes
 
 
@@ -431,7 +432,7 @@ def plot_signal_diagnostics(
     fig.tight_layout()
     fig.subplots_adjust(top=0.90)
     fig.suptitle(title, fontsize=12, y=0.97)
-    return fig
+    return signal_page(fig, 'native-regressions-and-buckets')
 
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -592,7 +593,7 @@ def plot_per_asset_beta_table(df: pd.DataFrame, *, min_obs_per_asset: int = 12,
                 f"No assets meet min_obs_per_asset={min_obs_per_asset}",
                 ha='center', va='center', transform=ax.transAxes)
         ax.set_title(title)
-        return fig
+        return signal_page(fig, 'per-asset-beta-distributions')
 
     # qis.plot_box's internal palette helper does df.groupby(x).mean()
     # on the WHOLE frame — projecting to the columns plot_box actually
@@ -625,4 +626,4 @@ def plot_per_asset_beta_table(df: pd.DataFrame, *, min_obs_per_asset: int = 12,
         add_hue_to_legend_title=True,
         ax=ax,
     )
-    return fig
+    return signal_page(fig, 'per-asset-beta-distributions')

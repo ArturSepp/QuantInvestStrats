@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from qis.perfstats.rolling_signal_monitor import RollingMonitorMode
+from qis.plots.derived.signal_documentation import signal_page
 
 
 def plot_rolling_signal_monitor(monitor, *, strategy, signal_field, history_lag="Q"):
@@ -31,12 +32,13 @@ def plot_rolling_signal_monitor(monitor, *, strategy, signal_field, history_lag=
     groups = monitor.boxes.group.unique()
     dates = monitor.dated.realisation_date
     color = "#985c36" if historical else "#276782"
+    topic = "historical-rolling-statistic" if historical else "centred-rolling-pearson-ic"
     figures = []
     for draw_boxes in (True, False):
         cols = min(4, len(groups))
         fig, axes = plt.subplots(math.ceil(len(groups) / cols), cols, squeeze=False,
                                  figsize=(14, 8.5), sharey=True)
-        figures.append(fig)
+        figures.append(signal_page(fig, topic))
         h = monitor.boxes.loc[monitor.boxes.lag.eq(history_lag), "lag_rows"].iloc[0]
         subtitle = ("Distribution of daily group medians" if draw_boxes else
                     f"Daily group medians at {history_lag} ({h} input rows)")

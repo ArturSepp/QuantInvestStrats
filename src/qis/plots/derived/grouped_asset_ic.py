@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from qis.perfstats.grouped_asset_ic import AssetICPage
+from qis.plots.derived.signal_documentation import signal_page
 
 
 def plot_grouped_asset_ic_page(page: AssetICPage) -> plt.Figure:
@@ -94,4 +95,4 @@ def plot_grouped_asset_ic_page(page: AssetICPage) -> plt.Figure:
                   'Boxes show the median and quartiles with 1.5-IQR whiskers. '
                   'Points show outliers and all estimates for groups of 1–3.',
                   fontsize=9, color='0.28')
-    return fig
+    return signal_page(fig, 'per-asset-ic-and-beta')

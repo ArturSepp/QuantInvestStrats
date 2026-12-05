@@ -154,6 +154,8 @@ the [bibliography](bibliography.md).
   by lagged volatility estimates and what targeting does to realised risk.
 - [Signal diagnostics: information coefficient and information ratio](signal_diagnostics.md):
   dated ICs and matched hedge slopes, with a [Gaussian portfolio model](signal_diagnostics.md#predicted-sharpe-of-a-signal-weighted-portfolio) for timing, selection and predicted Sharpe.
+- [Signal report statistics](signal_report_statistics.md) explains the quantities displayed on
+  signal validation, rolling-monitor and paired significance pages.
 
 ### Part V: Risk
 
@@ -304,6 +306,7 @@ Self-financed FX accounting <self_financed_fx_accounting>
 Turnover conventions <turnover_conventions>
 risk_adjusted_returns
 signal_diagnostics
+signal_report_statistics
 ```
 
 ```{toctree}
