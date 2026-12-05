@@ -24,7 +24,7 @@ def test_signal_links_follow_the_figures_and_preserve_plain_pages(tmp_path):
         # Matplotlib writes the /URI actions outside the compressed drawing streams.
         urls = re.findall(rb"/URI\s*\(([^)]*)\)", Path(path).read_bytes())
         expected = ["minimum-history-sensitivity", "per-asset-ic-and-beta", "per-asset-ic-and-beta"]
-        online = "https://quantinveststrats.readthedocs.io/en/latest/signal_report_statistics.html"
+        online = "https://quantinveststrats.readthedocs.io/en/stable/signal_report_statistics.html"
         assert [url.decode() for url in urls] == [
             f"{base}#{part}" for part in expected for base in (guide.name, online)
         ]

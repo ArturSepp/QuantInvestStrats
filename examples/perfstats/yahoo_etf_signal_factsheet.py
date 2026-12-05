@@ -7,7 +7,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import matplotlib.pyplot as plt
-from qis.plots.derived.signal_documentation import SignalPdfPages, signal_page
+from qis.plots.derived.signal_documentation import ONLINE_GUIDE, SignalPdfPages, signal_page
 from matplotlib.layout_engine import ConstrainedLayoutEngine
 from matplotlib.ticker import FormatStrFormatter, MaxNLocator
 from matplotlib.transforms import Bbox
@@ -31,7 +31,7 @@ TARGETS = {'raw': 'Raw', 'residual': 'SPY/TLT residual'}
 COLORS = {'raw': '#305375', 'residual': '#a44d21'}
 GROUPS = pd.Series({'IWM': 'Equity', 'EFA': 'Equity', 'EEM': 'Equity', 'VNQ': 'Equity',
                     'LQD': 'Credit', 'HYG': 'Credit', 'GLD': 'Commodity', 'DBC': 'Commodity'})
-DOCS = 'https://quantinveststrats.readthedocs.io/en/latest/signal_diagnostics.html'
+DOCS = 'https://quantinveststrats.readthedocs.io/en/stable/signal_diagnostics.html'
 
 
 def overview(common, ewma_span):
@@ -319,10 +319,11 @@ def export_factsheet(daily, output_dir, *, ewma_span=36, rolling_span=36, warmup
                 if isinstance(layout, ConstrainedLayoutEngine):
                     layout.set(rect=(.035, .02, .93, .95))
                 fig.text(.04, -.043, note, fontsize=9, color='#334854')
-                controls = fig.get_url().endswith(('#beta-reuse', '#rank-attribution'))
+                topic = fig.get_url().partition('#')[2]
+                method_url = (f'{ONLINE_GUIDE}#{topic}'
+                              if topic in ('beta-reuse', 'rank-attribution') else DOCS)
                 fig.text(.04, -.071, 'QIS signal diagnostics', fontsize=9,
-                         color='#305375', url=(DOCS + '#beta-reuse-and-rank-attribution'
-                                              if controls else DOCS))
+                         color='#305375', url=method_url)
                 fig.text(.96, -.071, f'{number} / {len(pages)}', ha='right', fontsize=9)
                 pdf.savefig(fig, bbox_inches=Bbox.from_extents(0, -.78, 15, 9))
         with ZipFile(archive_path, 'w', ZIP_DEFLATED) as archive:

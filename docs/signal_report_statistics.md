@@ -282,7 +282,7 @@ examples. The reporting calculations are in the
 and [paired inference module](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/perfstats/paired_signal_inference.py).
 
 The QIS, FuturesStrats and Rosaa signal report writers link each page to the
-section that explains its statistics. Choose **Online** for the latest guide on
+section that explains its statistics. Choose **Online** for the stable guide on
 Read the Docs or **Offline** for the edition saved with the report. The offline
 HTML filename includes a digest so different editions can share a directory.
 Keep that file beside the PDF when moving or sharing it. If your PDF viewer blocks

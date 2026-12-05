@@ -10,7 +10,7 @@ from matplotlib.transforms import Bbox
 
 
 GUIDE = "signal_report_statistics.html"
-ONLINE_GUIDE = f"https://quantinveststrats.readthedocs.io/en/latest/{GUIDE}"
+ONLINE_GUIDE = f"https://quantinveststrats.readthedocs.io/en/stable/{GUIDE}"
 
 
 def signal_page(fig, topic):

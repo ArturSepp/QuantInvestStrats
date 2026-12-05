@@ -15,7 +15,7 @@ def render():
     md = Markdown(extensions=["toc", "tables", "fenced_code"])
     body = md.convert(source).replace(
         'href="signal_diagnostics.md"',
-        'href="https://quantinveststrats.readthedocs.io/en/latest/signal_diagnostics.html"',
+        'href="https://quantinveststrats.readthedocs.io/en/stable/signal_diagnostics.html"',
     )
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
