@@ -11,6 +11,7 @@ padding:.6rem 1rem}code{overflow-wrap:anywhere}
 <nav><details><summary>Statistics by topic</summary><div class="toc">
 <ul>
 <li><a href="#signal-report-statistics">Signal report statistics</a><ul>
+<li><a href="#dated-signal-payoff">Dated signal payoff</a></li>
 <li><a href="#cross-sectional-rank-ic">Cross-sectional rank IC</a></li>
 <li><a href="#matched-return-adjustments">Matched return adjustments</a></li>
 <li><a href="#cross-sectional-slopes-and-bucket-returns">Cross-sectional slopes and bucket returns</a></li>
@@ -45,6 +46,28 @@ A <strong>cross-sectional IC</strong> compares assets on one
 formation date. A <strong>time-series IC</strong> compares dates for one asset. A pooled slope uses individual
 asset-date pairs. A rolling class history contributes one class median per realisation date.
 These four summaries can have different signs on the same observations.</p>
+<h2 id="dated-signal-payoff">Dated signal payoff</h2>
+<p>On each completed window take the equal-weight mean across matched assets of the formation
+score times the forward target. The timing leg is the mean score times the mean target.
+Subtract timing from total payoff to obtain selection, the cross-sectional covariance with
+divisor equal to the matched asset count. Both legs retain the target units for a unit score.
+Decimal-return exhibits can express them in basis points. Risk-scaled targets use risk units.</p>
+<p>Standardise each asset's score by its own expanding mean and population standard deviation
+through formation. The minimum counts finite scores in that asset, horizon and scope.
+Flat histories and histories below the minimum give missing scores. For a comparison,
+subtract the two standardised scores at formation and compute the payoff on common names.
+A constant cross-section can have a defined payoff even when ranks carry no information.
+The mean payoff of a predictable position is zero if the target has conditional mean zero
+given formation information and the sampling mask preserves that null. A raw return premium
+can contribute to the timing leg.</p>
+<p>Average the dated differences with the declared date weights. The payoff's selected
+date count and Kish effective count use its own finite dates, including any date with
+a defined payoff and undefined rank IC. Read the two-sided Bartlett
+HAC interval, p-value and the specified Holm family alongside coverage. In the zero-skill
+simulation of exogenous versus 12-month momentum on staggered raw monthly panels, the
+standardised payoff test rejected in 5.0% of 500 panels two-sided and 6.0% one-sided.
+These finite-sample rejection rates depend on the simulation design. The worked example
+is in the <a href="https://quantinveststrats.readthedocs.io/en/stable/signal_diagnostics.html">signal diagnostics handbook</a>.</p>
 <h2 id="cross-sectional-rank-ic">Cross-sectional rank IC</h2>
 <p>At each formation date, rank the eligible scores and the subsequent returns across assets.
 Spearman IC is the Pearson correlation of those ranks, with average ranks for ties. A positive
@@ -136,6 +159,11 @@ slope. The fit and units follow the regression printed on the page. A through-or
 native slope and an intercept-fitted slope can differ for the same score. A minimum such as
 12 observations applies to each asset before drawing the distribution.</p>
 <h2 id="per-asset-ic-and-beta">Per-asset IC and beta</h2>
+<p>These are descriptive fits. Full-history centring can create a negative own-asset IC
+for a score made from past returns even with independent future returns.
+For 12-month trailing-mean momentum the simulated level is approximately −5/T at the
+tested monthly history lengths, where T counts matched dates. The payoff test uses a
+position scaled with information available through formation.</p>
 <p>Pair the score at formation with the next completed outcome, then correlate the two series
 within each asset. Pearson uses their values. Spearman uses their within-asset ranks. Each
 matched date receives equal weight on these pages. With an intercept, the predictive slope
@@ -177,6 +205,10 @@ and mean-square marginal seeds through the stated cutoff.</p>
 these dated medians. A lag box takes their distribution over dates, so its count is dates.
 The lag labels refer to input rows, including 91 rows for the historical quarterly label.</p>
 <h2 id="centred-rolling-pearson-ic">Centred rolling Pearson IC</h2>
+<p>The overlapping-window null can be far below zero. In the seeded independent-return
+simulation with a 252-row trailing mean, the average of the instrument median ICs was
+−0.530, −0.529 and −0.524 for spans and forward windows of 21, 63 and 91 rows.
+This design-specific level describes a locally centred monitor.</p>
 <p>Use the same score lag and forward sum, with daily returns divided by prior-row volatility
 (EW decay 0.94 in the futures monitor) and membership observed at formation. Keep finite pairs
 with a complete forward window. Subtract each series' weighted mean before computing
@@ -197,6 +229,12 @@ forecast and metric. Eligibility requires a defined fit in every offset for both
 and the stated minimum windows per offset. The plots describe dispersion across instruments.
 Inference for a comparison uses <a href="#paired-ic-and-standardised-beta">Paired IC and standardised beta</a>.</p>
 <h2 id="paired-ic-and-standardised-beta">Paired IC and standardised beta</h2>
+<p>The following inference is a legacy diagnostic. The shared calendar bootstrap can
+preserve a difference in the finite-sample null levels of an exogenous and a return-based
+score. With 250 zero-skill panels and 999 draws, comparing an exogenous score to
+12-month momentum on the raw one-month outcome rejected in 60.0% of panels for IC
+and 62.4% for beta at the nominal one-sided 5% level. For a comparison of predictive
+payoffs use <a href="#dated-signal-payoff">Dated signal payoff</a>.</p>
 <p>For each asset, fit candidate and reference scores against the same forward outcome on the
 same dates. Subtract reference from candidate. For multiple offsets, take each forecast's
 median across offsets before subtracting. The reported group difference is the <strong>median of

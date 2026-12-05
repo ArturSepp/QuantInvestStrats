@@ -1158,6 +1158,34 @@ model. The diagnostic divides the observed sample standard deviation (`ddof=1`) 
 benchmark. A value of two means twice the reference dispersion. The ratio is descriptive,
 and sampling variation or dependence between dates affects its interpretation.
 
+#### Dated payoff on scores known at formation
+
+Using the three-asset `windows` example above, give each asset a reference score
+with the opposite sign. Scale each series independently on the history available
+through its formation date. Subtract the two positions before averaging over assets.
+
+```python
+from qis.perfstats.signal_ic import standardise_scores_at_formation
+
+positions = windows.assign(reference=-windows.score)
+positions = standardise_scores_at_formation(
+    positions, signals=["score", "reference"], min_history=2)
+positions["spread"] = positions.score_std - positions.reference_std
+payoffs = compute_matched_signal_ic(
+    positions, signals=["spread"], targets=["raw"], reference_target="raw",
+    min_obs_per_date=3, payoffs=True)
+legs = ["payoff", "payoff_timing", "payoff_selection"]
+full = compute_signal_ic_summary(payoffs, extra_values=legs)
+common = payoffs.loc[payoffs["sample"].eq("common")].dropna(subset=["payoff"])
+assert np.allclose(common.payoff, common.payoff_timing + common.payoff_selection)
+```
+
+The first date has insufficient score history. The remaining assets have identical
+standardised positions within each date, so the timing leg accounts for their payoff.
+For inference, read `mean_payoff`, `payoff_lower`, `payoff_upper` and `payoff_pvalue`
+at the selected horizon, scope and sample. The guard for short histories also applies
+to the HAC interval. [Report statistics](signal_report_statistics.md#dated-signal-payoff)
+
 #### Dated slopes and bucket returns
 
 An IC is dimensionless. Two options of `compute_matched_signal_ic` add dated columns in

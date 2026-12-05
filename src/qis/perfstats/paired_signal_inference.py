@@ -1,4 +1,13 @@
-"""Matched time-series Pearson IC and standardized-score beta by calendar-block bootstrap."""
+"""Matched time-series Pearson IC and standardized-score beta by calendar-block bootstrap.
+
+Full-history centring can give different null levels for different score constructions.
+In the seeded zero-skill oracle (250 panels, 999 draws), the one-sided 5% IC/beta
+rejection percentages were 9.6/10.8 for exogenous versus exogenous, 0.4/0.4 for
+12- versus 6-month momentum, and 60.0/62.4 for exogenous versus 12-month momentum
+on raw returns. On demeaned returns the latter comparison gave 57.2/58.4 at one
+month, 54.0/55.2 at three months and 41.2/41.2 at one month on a balanced panel.
+Use the dated formation-standardised payoff for a test of incremental predictability.
+"""
 
 from dataclasses import dataclass
 from numbers import Integral

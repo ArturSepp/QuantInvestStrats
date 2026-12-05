@@ -87,6 +87,7 @@ _SUMMARY_FIELDS = (
     'confidence_level',
 )
 _EXTRA_FIELDS = ('mean_{}', '{}_hac_se', '{}_lower', '{}_upper', '{}_pvalue', '{}_inference')
+_PAYOFF_COLUMNS = ('payoff', 'payoff_timing', 'payoff_selection')
 
 
 def _matched_ic(score: np.ndarray, outcome: np.ndarray, reference_scale: float,
@@ -259,6 +260,71 @@ def _matched_samples(window, signals, samples):
         yield sample, selected, matched, coverage
 
 
+def standardise_scores_at_formation(
+        observations: pd.DataFrame, *, signals: Sequence[str], group_by: Sequence[str] = (),
+        min_history: int = 12, suffix: str = '_std',
+) -> pd.DataFrame:
+    """Standardise each asset's score against its finite history through formation.
+
+    Args:
+        observations: Long panel with formation_date, asset, horizon and scope keys.
+        signals: Formation scores. Repeated windows with the same asset, scope, horizon
+            and formation date must agree on the scores and count once in the history.
+        group_by: Scope columns separating independent histories.
+        min_history: Minimum finite dates, including the current observation.
+        suffix: Suffix for the new columns.
+
+    Returns:
+        A copy in input order. Each added score is (s - expanding mean) / population SD.
+        Short or constant histories and nonfinite current scores give missing values.
+    """
+    if (not isinstance(min_history, (int, np.integer)) or isinstance(min_history, bool)
+            or min_history < 1):
+        raise ValueError('min_history must be a positive integer')
+    if isinstance(signals, str) or isinstance(group_by, str):
+        raise ValueError('signals and group_by must be sequences of column names')
+    keys = [*group_by, 'horizon', 'asset']
+    names = list(signals)
+    required = [*keys, 'formation_date', *names]
+    output = [name + suffix for name in names]
+    if (not names or len(set(required)) != len(required) or not observations.columns.is_unique
+            or set(output).intersection(observations.columns)):
+        raise ValueError('supply distinct score, scope and new output names')
+    panel = observations.loc[:, required].reset_index(drop=True)
+    panel['formation_date'] = pd.to_datetime(panel['formation_date'], errors='raise')
+    if panel[['horizon', 'asset', 'formation_date']].isna().any().any():
+        raise ValueError('horizon, asset and formation date must be present')
+    result = observations.copy()
+    if panel.empty:
+        return result.assign(**dict.fromkeys(output, np.nan))
+    for name in names:
+        values = pd.to_numeric(panel[name], errors='raise')
+        if np.iscomplexobj(values):
+            raise ValueError(f'{name} must contain real numbers')
+        panel[name] = values.to_numpy(dtype=float, na_value=np.nan)
+    panel[names] = panel[names].where(np.isfinite(panel[names]))
+    clock = [*keys, 'formation_date']
+    repeated = panel.duplicated(clock).any()
+    if repeated:
+        original_clock = pd.MultiIndex.from_frame(panel[clock])
+        panel = panel.drop_duplicates()
+        if panel.duplicated(clock).any():
+            raise ValueError('conflicting scores at the same formation date')
+    panel = panel.sort_values('formation_date', kind='stable')
+    history = panel.groupby(keys, sort=False, observed=True, dropna=False)[names].expanding(
+        min_periods=min_history)
+    levels = list(range(len(keys)))
+    mean = history.mean().droplevel(levels)
+    sd = history.std(ddof=0).droplevel(levels)
+    z = (panel[names] - mean) / sd.where(sd > 0)
+    if repeated:
+        z.index = pd.MultiIndex.from_frame(panel.loc[z.index, clock])
+        result[output] = z.reindex(original_clock).to_numpy()
+    else:
+        result[output] = z.sort_index().to_numpy()
+    return result
+
+
 def compute_matched_signal_ic(
         observations: pd.DataFrame,
         *,
@@ -270,6 +336,7 @@ def compute_matched_signal_ic(
         method: str = 'spearman',
         slopes: bool = False,  # add the dated columns slope and joint_slope
         n_quantiles: Optional[int] = None,  # add quantile_1 to quantile_n and quantile_spread
+        payoffs: bool = False,
 ) -> pd.DataFrame:
     """Correlate formation scores with forward returns on matched cross-sections.
 
@@ -298,6 +365,10 @@ def compute_matched_signal_ic(
             score bucket of ``qis.utils.quantile_buckets.compute_bucket_codes`` with bucket 1
             holding the lowest scores, and quantile_spread, quantile_n minus quantile_1. An
             integer of at least two.
+        payoffs: Add the equal-weight mean score times outcome, the product of the two
+            cross-sectional means (timing), and their difference (selection). All three
+            use the same matched names and breadth minimum, regardless of IC status.
+            Targets retain their supplied units. No annualisation or score scaling is applied.
 
     Returns:
         Dated rows with window keys, ic_scope_id, ic_window_id, sample, signal, target,
@@ -330,6 +401,8 @@ def compute_matched_signal_ic(
         fields += ['slope', 'joint_slope']
     if n_quantiles is not None:
         fields += [f'quantile_{k}' for k in range(1, n_quantiles + 1)] + ['quantile_spread']
+    if payoffs:
+        fields += _PAYOFF_COLUMNS
     panel, samples, signals, group_by = _matched_panel(
         observations, signals, targets, reference_target, group_by, fields)
     window_keys = [*group_by, 'horizon', 'formation_date', 'realisation_date']
@@ -360,6 +433,14 @@ def compute_matched_signal_ic(
                         added += (_bucket_means(codes, matched[target], n_quantiles)
                                   if status is ICStatus.OK and codes is not None
                                   else [np.nan] * (n_quantiles + 1))
+                    if payoffs:
+                        if len(score) >= min_obs_per_date:
+                            outcome = matched[target]
+                            payoff = np.mean(score * outcome)
+                            timing = np.mean(score) * np.mean(outcome)
+                            added += [payoff, timing, payoff - timing]
+                        else:
+                            added += [np.nan, np.nan, np.nan]
                     records.append((*key, sample, signal, target, method, reference_target,
                                     len(score), ic, status.value, difference, *added))
     dated = pd.DataFrame.from_records(records, columns=[*window_keys, *fields])
@@ -667,7 +748,8 @@ def compute_signal_ic_summary(
         missing whenever the standard error is, and carry no family adjustment. The
         ewma_span column reports the span applied to the row. Each extra value appends
         mean_{name}, {name}_hac_se, {name}_lower, {name}_upper, {name}_pvalue and
-        {name}_inference after the other columns. For dated input from compute_matched_signal_ic,
+        {name}_inference after the other columns. Payoff legs additionally report their
+        selected-date and effective-date counts. For dated input from compute_matched_signal_ic,
         ic_panel_id identifies the realised source windows in each summary and dated slice.
 
     Raises:
@@ -698,6 +780,9 @@ def compute_signal_ic_summary(
     metadata = [name for name in ('method', 'reference_target', 'ic_scope_id') if name in dated_ic]
     reserved = {'weight', 'paired_weight', 'ic', 'ic_minus_reference', 'n_assets',
                 'ic_panel_id', 'ic_window_id', 'realisation_date', *_SUMMARY_FIELDS}
+    payoff_counts = [f'{name}_{field}' for name in extra_values if name in _PAYOFF_COLUMNS
+                     for field in ('n_selected', 'effective_n')]
+    reserved.update(payoff_counts)
     if (len(set(keys)) != len(keys) or reserved.intersection(keys)
             or not dated_ic.columns.is_unique):
         raise ValueError('expected distinct input columns and distinct group identifiers')
@@ -782,10 +867,14 @@ def compute_signal_ic_summary(
             row.update({f'mean_{name}': extra.mean, f'{name}_hac_se': extra.se,
                         f'{name}_lower': extra.lower, f'{name}_upper': extra.upper,
                         f'{name}_pvalue': extra.pvalue, f'{name}_inference': extra.status.value})
+            if name in _PAYOFF_COLUMNS:
+                row[f'{name}_n_selected'] = len(extra.weights)
+                row[f'{name}_effective_n'] = extra.effective_n
         records.append(row)
 
     columns = keys + list(_SUMMARY_FIELDS) + [name for name in metadata if name not in keys]
     if has_window_ids:
         columns.append('ic_panel_id')
     columns += [field.format(name) for name in extra_values for field in _EXTRA_FIELDS]
+    columns += payoff_counts
     return SignalICReport(dated=dated, summary=pd.DataFrame.from_records(records, columns=columns))

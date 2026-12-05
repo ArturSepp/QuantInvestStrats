@@ -93,6 +93,7 @@ def plot_grouped_asset_ic_page(page: AssetICPage) -> plt.Figure:
                   f'Grouped by {info.group_column} · Unclassified assets: '
                   f'{info.n_unclassified_assets}\n'
                   'Boxes show the median and quartiles with 1.5-IQR whiskers. '
-                  'Points show outliers and all estimates for groups of 1–3.',
+                  'Points show outliers and all estimates for groups of 1–3.\n'
+                  'Centred momentum IC can be negative under zero predictability.',
                   fontsize=9, color='0.28')
     return signal_page(fig, 'per-asset-ic-and-beta')

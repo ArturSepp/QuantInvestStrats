@@ -60,6 +60,9 @@ class SignalICMetric(str, Enum):
             joint_slope_lower and joint_slope_upper. Drawn in basis points.
         QUANTILE_SPREAD: Mean top-minus-bottom bucket return, bounded by
             quantile_spread_lower and quantile_spread_upper. Drawn in basis points.
+        PAYOFF: Mean score times forward return on the matched sample, in basis points.
+        PAYOFF_TIMING: Product of mean score and mean return, averaged across dates.
+        PAYOFF_SELECTION: Cross-sectional score-return covariance, averaged across dates.
     """
 
     IC = 'mean_ic'
@@ -67,6 +70,9 @@ class SignalICMetric(str, Enum):
     SLOPE = 'mean_slope'
     JOINT_SLOPE = 'mean_joint_slope'
     QUANTILE_SPREAD = 'mean_quantile_spread'
+    PAYOFF = 'mean_payoff'
+    PAYOFF_TIMING = 'mean_payoff_timing'
+    PAYOFF_SELECTION = 'mean_payoff_selection'
 
 
 class _MetricSpec(NamedTuple):
@@ -80,6 +86,12 @@ class _MetricSpec(NamedTuple):
 
 _BP = 1e4  # basis points per unit of return
 _SPECS = {
+    SignalICMetric.PAYOFF: _MetricSpec('payoff_lower', 'payoff_upper',
+                                      'Mean payoff (bp)', _BP, '+.1f', None),
+    SignalICMetric.PAYOFF_TIMING: _MetricSpec('payoff_timing_lower', 'payoff_timing_upper',
+                                             'Timing payoff (bp)', _BP, '+.1f', None),
+    SignalICMetric.PAYOFF_SELECTION: _MetricSpec('payoff_selection_lower', 'payoff_selection_upper',
+                                                 'Selection payoff (bp)', _BP, '+.1f', None),
     SignalICMetric.IC: _MetricSpec('ic_lower', 'ic_upper', 'Mean IC', 1.0, '+.3f', 0.10),
     SignalICMetric.DIFFERENCE: _MetricSpec('difference_lower', 'difference_upper',
                                            'Mean IC minus reference', 1.0, '+.3f', 0.10),
@@ -279,6 +291,61 @@ def plot_signal_ic_by_horizon(
     if title is not None:
         put.set_title(ax=ax, title=title, fontsize=_TITLE_FONTSIZE)
     return fig
+
+
+def plot_dated_payoff_table(summary: pd.DataFrame, *, row: str, column: str,
+                            title: str, unit: str, scale: float = 1.0,
+                            footnote: str = '') -> plt.Figure:
+    """Draw the mean dated payoff and pointwise HAC interval for each supplied cell.
+
+    Args:
+        summary: Selected payoff rows from compute_signal_ic_summary.
+        row: Display label column for table rows.
+        column: Display label column for table columns.
+        title: Report heading naming the forecast or comparison.
+        unit: Units after converting the supplied target.
+        scale: Multiplier for display, e.g. 10,000 for decimal returns in basis points.
+        footnote: Caller-specific clock, eligibility or inference details.
+
+    Returns:
+        A figure linked to the dated payoff statistics guide.
+    """
+    def cell(values):
+        mean, lo, hi = values
+        if not np.isfinite(mean):
+            return UNAVAILABLE
+        label = f'{scale * mean:+.3g}'
+        if np.isfinite(lo) and np.isfinite(hi):
+            return f'{label}\n[{scale * lo:+.3g}, {scale * hi:+.3g}]'
+        return label + NO_INTERVAL
+
+    values = summary[['mean_payoff', 'payoff_lower', 'payoff_upper']]
+    confidence, = summary['confidence_level'].unique()
+    display = summary[[row, column]].assign(value=[cell(v) for v in values.to_numpy()])
+    table = display.pivot(index=row, columns=column, values='value').reindex(
+        index=summary[row].unique(), columns=summary[column].unique()).fillna(UNAVAILABLE)
+    label_width = max(1.35, .095 * max(len(str(label)) for label in [row, *table.index]) + .4)
+    width = max(10, label_width + 1.62 * len(table.columns) + .8)
+    fig, ax = plt.subplots(figsize=(width, max(5, 1.9 + .43 * len(table))))
+    fig.subplots_adjust(left=.035, right=.98, top=.89, bottom=.15)
+    ax.axis('off')
+    label_share = label_width / (width * .945)
+    data_shares = [(1 - label_share) / len(table.columns)] * len(table.columns)
+    cells = ax.table(cellText=table.reset_index().values, colLabels=[row, *table.columns],
+                     colWidths=[label_share, *data_shares], cellLoc='center', bbox=(0, 0, 1, 1))
+    cells.auto_set_font_size(False)
+    cells.set_fontsize(9)
+    for (i, j), item in cells.get_celld().items():
+        item.set_edgecolor('0.8')
+        if i == 0:
+            item.set_facecolor('#e9edf2')
+            item.get_text().set_weight('bold')
+        if j == 0:
+            item.get_text().set_ha('left')
+    fig.suptitle(title)
+    fig.text(.035, .04, f'{unit} · Mean and pointwise {100 * confidence:g}% HAC interval · '
+             f'{NO_INTERVAL} interval unavailable\n{footnote}', fontsize=9)
+    return signal_page(fig, 'dated-signal-payoff')
 
 
 def plot_signal_ic_grid(
@@ -838,6 +905,15 @@ def generate_signal_ic_factsheet(
                 figures.append(plot_signal_return_page(
                     rows, title=f'{title} | {name} | Slopes and bucket returns',
                     **page_options))
+            payoff_metrics = [m for m in (SignalICMetric.PAYOFF, SignalICMetric.PAYOFF_TIMING,
+                                          SignalICMetric.PAYOFF_SELECTION) if m.value in rows]
+            if payoff_metrics:
+                fig, axes = plt.subplots(1, len(payoff_metrics), figsize=figsize, squeeze=False)
+                figures.append(signal_page(fig, 'dated-signal-payoff'))
+                for ax, metric in zip(axes[0], payoff_metrics):
+                    plot_signal_ic_by_horizon(rows, metric=metric, labels=dict(targets),
+                                              colors=palette, horizon_unit=horizon_unit, ax=ax)
+                _decorate_page(fig, f'{title} | {name} | Dated payoff', subtitle, footnote)
             if asset_rows is not None:
                 block = asset_rows.loc[asset_rows['signal'].eq(signal)]
                 fig, axes = plt.subplots(1, len(targets), figsize=figsize, sharey=True,
@@ -853,7 +929,8 @@ def generate_signal_ic_factsheet(
                            f'minimum {first.min_dates} dates')
                 note = ('Boxes show the median and quartiles across assets. Whiskers reach the '
                         'last observation within 1.5 IQR. Points show outliers.\n'
-                        'n counts assets with a defined IC.')
+                        'n counts assets with a defined IC. Centred momentum IC can be '
+                        'negative under zero predictability.')
                 if footnote:
                     note = f'{note}\n{footnote}'
                 _decorate_page(fig, f'{title} | {name} | Per-asset time-series IC', caption,

@@ -9,6 +9,15 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- Formation-time score standardisation and optional dated payoff, timing and selection
+  columns in `qis.perfstats.signal_ic`. The matched summary and factsheet can show
+  their date-weighted estimates and HAC intervals.
+- `rolling_signal_monitor` supports the historical uncentred statistic and the centred
+  rolling Pearson IC. `paired_signal_inference` supplies legacy matched IC and beta
+  diagnostics, with their zero-skill simulation results documented in the statistics guide.
+- `SignalPdfPages` writes page-specific statistics links and a portable guide.
+  `tools/link_report_documentation.py` adds those links to existing reports.
+
 - `forecast_portfolio_variances` projects each dated covariance onto shared opening
   portfolios. `compare_covariance_forecasts` reports the Barra bias statistic, Menchero Q,
   QLIKE, matched coverage and paired Bartlett HAC intervals against a reference model.

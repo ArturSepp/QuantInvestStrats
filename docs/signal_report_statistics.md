@@ -17,6 +17,32 @@ formation date. A **time-series IC** compares dates for one asset. A pooled slop
 asset-date pairs. A rolling class history contributes one class median per realisation date.
 These four summaries can have different signs on the same observations.
 
+## Dated signal payoff
+
+On each completed window take the equal-weight mean across matched assets of the formation
+score times the forward target. The timing leg is the mean score times the mean target.
+Subtract timing from total payoff to obtain selection, the cross-sectional covariance with
+divisor equal to the matched asset count. Both legs retain the target units for a unit score.
+Decimal-return exhibits can express them in basis points. Risk-scaled targets use risk units.
+
+Standardise each asset's score by its own expanding mean and population standard deviation
+through formation. The minimum counts finite scores in that asset, horizon and scope.
+Flat histories and histories below the minimum give missing scores. For a comparison,
+subtract the two standardised scores at formation and compute the payoff on common names.
+A constant cross-section can have a defined payoff even when ranks carry no information.
+The mean payoff of a predictable position is zero if the target has conditional mean zero
+given formation information and the sampling mask preserves that null. A raw return premium
+can contribute to the timing leg.
+
+Average the dated differences with the declared date weights. The payoff's selected
+date count and Kish effective count use its own finite dates, including any date with
+a defined payoff and undefined rank IC. Read the two-sided Bartlett
+HAC interval, p-value and the specified Holm family alongside coverage. In the zero-skill
+simulation of exogenous versus 12-month momentum on staggered raw monthly panels, the
+standardised payoff test rejected in 5.0% of 500 panels two-sided and 6.0% one-sided.
+These finite-sample rejection rates depend on the simulation design. The worked example
+is in the [signal diagnostics handbook](signal_diagnostics.md).
+
 ## Cross-sectional rank IC
 
 At each formation date, rank the eligible scores and the subsequent returns across assets.
@@ -127,6 +153,12 @@ native slope and an intercept-fitted slope can differ for the same score. A mini
 
 ## Per-asset IC and beta
 
+These are descriptive fits. Full-history centring can create a negative own-asset IC
+for a score made from past returns even with independent future returns.
+For 12-month trailing-mean momentum the simulated level is approximately −5/T at the
+tested monthly history lengths, where T counts matched dates. The payoff test uses a
+position scaled with information available through formation.
+
 Pair the score at formation with the next completed outcome, then correlate the two series
 within each asset. Pearson uses their values. Spearman uses their within-asset ranks. Each
 matched date receives equal weight on these pages. With an intercept, the predictive slope
@@ -178,6 +210,11 @@ The lag labels refer to input rows, including 91 rows for the historical quarter
 
 ## Centred rolling Pearson IC
 
+The overlapping-window null can be far below zero. In the seeded independent-return
+simulation with a 252-row trailing mean, the average of the instrument median ICs was
+−0.530, −0.529 and −0.524 for spans and forward windows of 21, 63 and 91 rows.
+This design-specific level describes a locally centred monitor.
+
 Use the same score lag and forward sum, with daily returns divided by prior-row volatility
 (EW decay 0.94 in the futures monitor) and membership observed at formation. Keep finite pairs
 with a complete forward window. Subtract each series' weighted mean before computing
@@ -202,6 +239,13 @@ and the stated minimum windows per offset. The plots describe dispersion across 
 Inference for a comparison uses [Paired IC and standardised beta](#paired-ic-and-standardised-beta).
 
 ## Paired IC and standardised beta
+
+The following inference is a legacy diagnostic. The shared calendar bootstrap can
+preserve a difference in the finite-sample null levels of an exogenous and a return-based
+score. With 250 zero-skill panels and 999 draws, comparing an exogenous score to
+12-month momentum on the raw one-month outcome rejected in 60.0% of panels for IC
+and 62.4% for beta at the nominal one-sided 5% level. For a comparison of predictive
+payoffs use [Dated signal payoff](#dated-signal-payoff).
 
 For each asset, fit candidate and reference scores against the same forward outcome on the
 same dates. Subtract reference from candidate. For multiple offsets, take each forecast's

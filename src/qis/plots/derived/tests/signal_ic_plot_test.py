@@ -322,6 +322,22 @@ def test_bucket_panel():
         plot_signal_quantile_returns(_returns())
 
 
+def test_payoff_factsheet_draws_each_requested_annualisation_free_metric():
+    legs = ('payoff', 'payoff_timing', 'payoff_selection')
+    report = compute_signal_ic_summary(_f4_dated(payoffs=True), extra_values=legs)
+    pages = generate_signal_ic_factsheet(report, decision_target='raw')
+    try:
+        payoff = [p for p in pages if (p.get_url() or '').endswith('#dated-signal-payoff')]
+        assert len(payoff) == 2
+        for page in payoff:
+            assert [ax.get_ylabel() for ax in page.axes] == [
+                'Mean payoff (bp)', 'Timing payoff (bp)', 'Selection payoff (bp)']
+            page.canvas.draw()
+    finally:
+        for fig in pages:
+            plt.close(fig)
+
+
 def test_factsheet_with_return_pages():
     dated = _f4_dated_with_returns()
     extras = [c for c in dated.columns if c.startswith(('slope', 'joint_slope', 'quantile_'))]

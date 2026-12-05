@@ -84,15 +84,20 @@ class SignalPdfPages(PdfPages):
         points = 72 * box.width
         wide = points >= 235
         offline = "QIS statistics on this page  |  Offline" if wide else "Offline"
-        links = [(10, offline, name), (188 if wide else 57, "Online", ONLINE_GUIDE)]
+        # The stable release documents the date weights and HAC interval. The new payoff
+        # definition ships beside this PDF before a stable documentation release.
+        online_topic = "weighting-and-stability" if topic == "dated-signal-payoff" else topic
+        online_label = "Online: date weights and HAC" if online_topic != topic else "Online"
+        links = [(10, offline, name, topic),
+                 (188 if wide else 57, online_label, ONLINE_GUIDE, online_topic)]
         scale = min(1, points / 100)
         captions = []
         try:
-            for offset, label, base in links:
+            for offset, label, base, anchor in links:
                 captions.append(figure.text(
                     (box.x0 + scale * offset / 72) / width, (box.y0 - 11 / 72) / height,
                     label, fontsize=9 * scale, fontfamily="DejaVu Sans", color="#095571",
-                    va="center", ha="left", in_layout=False, url=f"{base}#{topic}",
+                    va="center", ha="left", in_layout=False, url=f"{base}#{anchor}",
                 ))
             super().savefig(figure, bbox_inches=expanded, **kwargs)
         finally:
