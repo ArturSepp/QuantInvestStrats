@@ -836,6 +836,8 @@ not the estimator's `(1, 3, 6)`, and they use the estimator's defaults for `fit_
 
 ## See also
 
+- [Signal report statistics](signal_report_statistics.md) explains the estimates, uncertainty
+  and sample coverage shown on individual report pages.
 - [Notation and conventions](notation_and_conventions.md)
 - [Regression and HAC inference](regression_and_hac.md)
 - [Serial dependence and autocorrelation](serial_dependence.md)

@@ -154,6 +154,8 @@ the [bibliography](bibliography.md).
   by lagged volatility estimates and what targeting does to realised risk.
 - [Signal diagnostics: information coefficient and information ratio](signal_diagnostics.md):
   rank correlations of signals with forward returns and their aggregation.
+- [Signal report statistics](signal_report_statistics.md) explains the statistics in
+  signal validation reports, rolling monitors and paired significance tests.
 
 ### Part V: Risk
 
@@ -304,6 +306,7 @@ Self-financed FX accounting <self_financed_fx_accounting>
 Turnover conventions <turnover_conventions>
 risk_adjusted_returns
 signal_diagnostics
+signal_report_statistics
 ```
 
 ```{toctree}

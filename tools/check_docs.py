@@ -63,6 +63,7 @@ METHODOLOGY_PAGES = frozenset({
     'tracking_error_and_risk.md', 'turnover_conventions.md',
 })
 UTILITY_PAGES = frozenset({
+    'signal_report_statistics.md',
     'multi_currency_portfolio_pnl.md',
     'risk_monitoring.md',
     'documentation_standard.md', 'factsheets.md', 'gallery.md', 'index.md', 'install.md',
@@ -71,6 +72,7 @@ UTILITY_PAGES = frozenset({
 })
 # Adoption is explicit. Do not infer it from a byline or let new pages evade the inventory.
 ADOPTED_PAGES = frozenset({
+    'signal_report_statistics.md',
     'multi_currency_portfolio_pnl.md',
     'self_financed_fx_accounting.md',
     'return_conventions_and_fx_adjustments.md',
