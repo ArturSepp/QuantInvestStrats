@@ -23,3 +23,7 @@ from qis.portfolio.attribution.portfolio_breadth import (
     PortfolioBreadthResult,
     compute_portfolio_breadth,
 )
+from qis.portfolio.attribution.score_tilt import (
+    ScoreTiltAttribution,
+    compute_score_tilt_attribution,
+)

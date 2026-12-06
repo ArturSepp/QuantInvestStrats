@@ -53,6 +53,8 @@ from qis.portfolio.attribution import (
     compute_model_feature_alpha_beta_attribution,
     PortfolioBreadthResult,
     compute_portfolio_breadth,
+    ScoreTiltAttribution,
+    compute_score_tilt_attribution,
 )
 
 from qis.portfolio.risk.ewm_covar_risk import (limit_weights_to_max_var_limit,

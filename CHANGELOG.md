@@ -7,6 +7,12 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- `compute_score_tilt_attribution` splits gross risk-layer and full-model alpha into
+  score tilt, universe, remainder and log-return reconciliation. It estimates the
+  full-minus-risk difference on paired dates with its own HAC interval.
+
 ### Fixed
 
 - Annualisation now infers cadence from dates in chronological order, so changing the row

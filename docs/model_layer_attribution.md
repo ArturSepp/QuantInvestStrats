@@ -559,6 +559,45 @@ $\mathrm{af}\,\hat\alpha_F$ is the `Full Model` row of the table.
 The kernel follows [Newey and West (1987)](https://www.nber.org/papers/t0055);
 the correction and lag-rule convention follow the [statsmodels HAC implementation](https://www.statsmodels.org/stable/generated/statsmodels.stats.sandwich_covariance.cov_hac.html).
 
+### How much layer alpha came from the score tilt?
+
+At the start of each window take the production score and the weights actually held.
+Let $U_t$ contain eligible assets with a finite score and a finite arithmetic return over
+the window. Standardise the score across these names to obtain $z_i$ with mean zero and
+population variance one. Equal-weight OLS of the raw asset returns on $z_i$ has intercept
+$\bar r$ and slope $b=\mathrm{IC}_{\mathrm{Pearson}}\,\sigma_r$, with population
+dispersion $\sigma_r$. A flat return cross-section gives slope zero and an undefined IC.
+
+Write $W=\sum_{i\in U_t}w_i$, $T=\sum_{i\in U_t}w_i z_i$, and
+$\eta_i=r_i-\bar r-bz_i$. For each gross layer, the arithmetic active return splits into
+the following three dated contributions:
+
+$$
+\sum_i w_i r_i-r_B =
+\underbrace{bT}_{\text{score tilt}}+
+\underbrace{W\bar r+\sum_{i\notin U_t}w_i r_i-r_B}_{\text{universe}}+
+\underbrace{\sum_{i\in U_t}w_i\eta_i}_{\text{remainder}} .
+$$
+
+The fourth contribution is the observed active log NAV return minus that arithmetic
+active return. It includes compounding and any difference between the reconstructed
+holdings return and the actual NAV return. Check the latter difference before
+interpreting the attribution. A position outside the scored universe still needs a return.
+
+`qis.compute_score_tilt_attribution` fits each dated contribution on the same benchmark
+log return using equally weighted dates. It reports the annualised intercept and its
+pointwise Bartlett HAC interval, and the unannualised beta. The four intercepts sum to
+the layer alpha. The four betas sum to the layer beta minus one. For signals in the model,
+subtract risk-layer contributions from full-model contributions **before** fitting each
+regression. This gives the paired interval and preserves covariance between the layers.
+The product of the mean slope and the mean tilt generally differs from the fitted alpha.
+
+Supply NAV levels on the exact window boundaries and weights on formation dates.
+Windows with insufficient scored breadth or a constant score are excluded from all
+three columns and counted in the memo. Compare with the NAV bridge on those same dates.
+The [score-tilt implementation](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/attribution/score_tilt.py)
+returns the dated terms, regression table, coverage and exclusions.
+
 ### Measuring the impact of a model feature
 
 The same bridge isolates the effect of one model feature on the risk side and on the signal side.
