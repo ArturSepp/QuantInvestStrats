@@ -49,8 +49,9 @@ formation date. A <strong>time-series IC</strong> compares dates for one asset. 
 asset-date pairs. A rolling class history contributes one class median per realisation date.
 These four summaries can have different signs on the same observations.</p>
 <h2 id="dated-signal-payoff">Dated signal payoff</h2>
-<p>The qis interface and the report pages use the name payoff for the <a href="#signal-portfolio-return">signal portfolio return</a>
-of the next section: the option <code>payoffs=True</code>, the <code>payoff*</code> columns and <code>plot_dated_payoff_table</code>.</p>
+<p>The qis interface uses the name payoff for the <a href="#signal-portfolio-return">signal portfolio return</a> of the
+next section: the option <code>payoffs=True</code>, the <code>payoff*</code> columns and <code>plot_dated_payoff_table</code>. Reports written
+by qis 6.3.0 to 6.3.2 print the name on their pages and link to this section.</p>
 <h2 id="signal-portfolio-return">Signal portfolio return</h2>
 <p>The signal portfolio return on a date is the return of the portfolio that holds each matched
 asset in proportion to its formation score. Each asset's weight is its score divided by the

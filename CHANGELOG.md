@@ -7,6 +7,14 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- The signal IC factsheet renames the page title from “Dated payoff” to “Signal portfolio return”
+  and its panel labels from “Mean payoff (bp)” to “Mean signal portfolio return (bp)”,
+  “Timing payoff (bp)” to “Timing leg (bp)” and “Selection payoff (bp)” to “Selection leg (bp)”.
+  All identifiers are unchanged.
+  New report pages link to `#signal-portfolio-return`.
+
 ## [6.3.2] - 2026-12-06
 
 ### Added

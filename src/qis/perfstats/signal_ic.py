@@ -365,9 +365,10 @@ def compute_matched_signal_ic(
             score bucket of ``qis.utils.quantile_buckets.compute_bucket_codes`` with bucket 1
             holding the lowest scores, and quantile_spread, quantile_n minus quantile_1. An
             integer of at least two.
-        payoffs: Add the equal-weight mean score times outcome, the product of the two
-            cross-sectional means (timing), and their difference (selection). All three
-            use the same matched names and breadth minimum, regardless of IC status.
+        payoffs: Add the signal portfolio return (equal-weight mean of score times outcome),
+            the timing leg (product of the two cross-sectional means) and the selection leg
+            (signal portfolio return minus timing leg). All three use the same matched names
+            and breadth minimum, regardless of IC status.
             Targets retain their supplied units. No annualisation or score scaling is applied.
 
     Returns:
@@ -748,8 +749,9 @@ def compute_signal_ic_summary(
         missing whenever the standard error is, and carry no family adjustment. The
         ewma_span column reports the span applied to the row. Each extra value appends
         mean_{name}, {name}_hac_se, {name}_lower, {name}_upper, {name}_pvalue and
-        {name}_inference after the other columns. Payoff legs additionally report their
-        selected-date and effective-date counts. For dated input from compute_matched_signal_ic,
+        {name}_inference after the other columns. The signal portfolio return and its timing
+        and selection legs also report their selected-date and effective-date counts.
+        For dated input from compute_matched_signal_ic,
         ic_panel_id identifies the realised source windows in each summary and dated slice.
 
     Raises:

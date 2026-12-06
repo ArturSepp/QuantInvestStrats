@@ -327,11 +327,11 @@ def test_payoff_factsheet_draws_each_requested_annualisation_free_metric():
     report = compute_signal_ic_summary(_f4_dated(payoffs=True), extra_values=legs)
     pages = generate_signal_ic_factsheet(report, decision_target='raw')
     try:
-        payoff = [p for p in pages if (p.get_url() or '').endswith('#dated-signal-payoff')]
+        payoff = [p for p in pages if (p.get_url() or '').endswith('#signal-portfolio-return')]
         assert len(payoff) == 2
         for page in payoff:
             assert [ax.get_ylabel() for ax in page.axes] == [
-                'Mean payoff (bp)', 'Timing payoff (bp)', 'Selection payoff (bp)']
+                'Mean signal portfolio return (bp)', 'Timing leg (bp)', 'Selection leg (bp)']
             page.canvas.draw()
     finally:
         for fig in pages:

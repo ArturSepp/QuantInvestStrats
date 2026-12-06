@@ -60,9 +60,11 @@ class SignalICMetric(str, Enum):
             joint_slope_lower and joint_slope_upper. Drawn in basis points.
         QUANTILE_SPREAD: Mean top-minus-bottom bucket return, bounded by
             quantile_spread_lower and quantile_spread_upper. Drawn in basis points.
-        PAYOFF: Mean score times forward return on the matched sample, in basis points.
-        PAYOFF_TIMING: Product of mean score and mean return, averaged across dates.
-        PAYOFF_SELECTION: Cross-sectional score-return covariance, averaged across dates.
+        PAYOFF: Mean signal portfolio return across dates, in basis points. On each date
+            it is the matched mean of score times forward return.
+        PAYOFF_TIMING: Timing leg, the product of mean score and mean return, averaged across dates.
+        PAYOFF_SELECTION: Selection leg, the cross-sectional score-return covariance averaged
+            across dates.
     """
 
     IC = 'mean_ic'
@@ -87,11 +89,11 @@ class _MetricSpec(NamedTuple):
 _BP = 1e4  # basis points per unit of return
 _SPECS = {
     SignalICMetric.PAYOFF: _MetricSpec('payoff_lower', 'payoff_upper',
-                                      'Mean payoff (bp)', _BP, '+.1f', None),
+                                      'Mean signal portfolio return (bp)', _BP, '+.1f', None),
     SignalICMetric.PAYOFF_TIMING: _MetricSpec('payoff_timing_lower', 'payoff_timing_upper',
-                                             'Timing payoff (bp)', _BP, '+.1f', None),
+                                             'Timing leg (bp)', _BP, '+.1f', None),
     SignalICMetric.PAYOFF_SELECTION: _MetricSpec('payoff_selection_lower', 'payoff_selection_upper',
-                                                 'Selection payoff (bp)', _BP, '+.1f', None),
+                                                 'Selection leg (bp)', _BP, '+.1f', None),
     SignalICMetric.IC: _MetricSpec('ic_lower', 'ic_upper', 'Mean IC', 1.0, '+.3f', 0.10),
     SignalICMetric.DIFFERENCE: _MetricSpec('difference_lower', 'difference_upper',
                                            'Mean IC minus reference', 1.0, '+.3f', 0.10),
@@ -296,10 +298,10 @@ def plot_signal_ic_by_horizon(
 def plot_dated_payoff_table(summary: pd.DataFrame, *, row: str, column: str,
                             title: str, unit: str, scale: float = 1.0,
                             footnote: str = '') -> plt.Figure:
-    """Draw the mean dated payoff and pointwise HAC interval for each supplied cell.
+    """Draw the mean signal portfolio return and pointwise HAC interval for each supplied cell.
 
     Args:
-        summary: Selected payoff rows from compute_signal_ic_summary.
+        summary: Selected signal portfolio return rows from compute_signal_ic_summary.
         row: Display label column for table rows.
         column: Display label column for table columns.
         title: Report heading naming the forecast or comparison.
@@ -308,7 +310,7 @@ def plot_dated_payoff_table(summary: pd.DataFrame, *, row: str, column: str,
         footnote: Caller-specific clock, eligibility or inference details.
 
     Returns:
-        A figure linked to the dated payoff statistics guide.
+        A figure linked to the signal portfolio return section of the statistics guide.
     """
     def cell(values):
         mean, lo, hi = values
@@ -345,7 +347,7 @@ def plot_dated_payoff_table(summary: pd.DataFrame, *, row: str, column: str,
     fig.suptitle(title)
     fig.text(.035, .04, f'{unit} · Mean and pointwise {100 * confidence:g}% HAC interval · '
              f'{NO_INTERVAL} interval unavailable\n{footnote}', fontsize=9)
-    return signal_page(fig, 'dated-signal-payoff')
+    return signal_page(fig, 'signal-portfolio-return')
 
 
 def plot_signal_ic_grid(
@@ -909,11 +911,12 @@ def generate_signal_ic_factsheet(
                                           SignalICMetric.PAYOFF_SELECTION) if m.value in rows]
             if payoff_metrics:
                 fig, axes = plt.subplots(1, len(payoff_metrics), figsize=figsize, squeeze=False)
-                figures.append(signal_page(fig, 'dated-signal-payoff'))
+                figures.append(signal_page(fig, 'signal-portfolio-return'))
                 for ax, metric in zip(axes[0], payoff_metrics):
                     plot_signal_ic_by_horizon(rows, metric=metric, labels=dict(targets),
                                               colors=palette, horizon_unit=horizon_unit, ax=ax)
-                _decorate_page(fig, f'{title} | {name} | Dated payoff', subtitle, footnote)
+                _decorate_page(fig, f'{title} | {name} | Signal portfolio return',
+                               subtitle, footnote)
             if asset_rows is not None:
                 block = asset_rows.loc[asset_rows['signal'].eq(signal)]
                 fig, axes = plt.subplots(1, len(targets), figsize=figsize, sharey=True,

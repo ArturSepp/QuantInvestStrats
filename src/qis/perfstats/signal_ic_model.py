@@ -1,9 +1,9 @@
 """Gaussian moments of a portfolio with positions proportional to formation signals.
 
-For a single holding period the payoff is sum_i w_i s_i r_i. Cross-covariance rows are
-signals and columns are subsequent returns. The equal-correlation model uses standardised
+For one holding period the signal portfolio return is sum_i w_i s_i r_i. Cross-covariance
+rows are signals and columns are subsequent returns. The equal-correlation model uses standardised
 signals and returns; the general model retains the units of its inputs. The serial model
-is for one asset with an AR(1) signal. All Sharpes refer to additive payoffs.
+is for one asset with an AR(1) signal. All Sharpe ratios use additive signal portfolio returns.
 
 The general moments specialise Firoozye, Tan and Zohren (2023), *Canonical portfolios*,
 doi:10.1016/j.jbankfin.2023.106952. The timing and selection legs, breadth and serial model
@@ -18,7 +18,7 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class SignalPortfolioMoments:
-    """Population mean and variance of a single-period signal-weighted payoff."""
+    """Population mean and variance of the single-period signal portfolio return."""
 
     mean: float
     variance: float
@@ -29,12 +29,12 @@ class SignalPortfolioMoments:
         Args:
             periods_per_year: Periods in the reporting horizon; one returns the per-period ratio.
             variance_ratio: Variance of their sum divided by periods times one-period variance.
-                One assumes serially uncorrelated payoffs. For the AR(1) model pass the ratio
-                from compute_signal_variance_ratio at the same horizon.
+                A ratio of one assumes serially uncorrelated signal portfolio returns. For the
+                AR(1) model pass the ratio from compute_signal_variance_ratio at the same horizon.
 
         Returns:
             Mean divided by standard deviation, times sqrt(periods_per_year / variance_ratio).
-            A payoff with zero variance has an undefined Sharpe (NaN).
+            A signal portfolio return with zero variance has an undefined Sharpe (NaN).
         """
         if not np.isfinite(periods_per_year) or periods_per_year <= 0:
             raise ValueError('periods_per_year must be finite and positive')
@@ -50,7 +50,7 @@ class SignalPortfolioModel:
     """Equal-weight Gaussian portfolio and its common and cross-sectional legs.
 
     Attributes:
-        portfolio: The full payoff, including any static position.
+        portfolio: The full signal portfolio return, including any static position.
         timing: Product of average signal and average return, including their means.
         selection: Cross-sectional covariance of signal and return with divisor N.
         active: Portfolio after subtracting the fixed mean-signal position.
@@ -122,7 +122,7 @@ def compute_signal_portfolio(
     """Compute the equal-correlation Gaussian portfolio in constant space.
 
     Args:
-        n_assets: Number of assets. With one asset the selection payoff is identically zero.
+        n_assets: Number of assets. With one asset the selection leg is identically zero.
         rho_s: Pairwise signal correlation on distinct assets.
         rho_r: Pairwise return correlation on distinct assets.
         ic: Correlation of an asset's signal with its own next-period return.
@@ -131,8 +131,8 @@ def compute_signal_portfolio(
         return_mean: Common mean of returns with unit variance.
 
     Returns:
-        Payoff moments, leg correlations and effective breadth. Each moments object has
-        a sharpe() method. Timing and selection means and variances add.
+        Signal portfolio return moments, leg correlations and effective breadth. Each moments
+        object has a sharpe() method. The timing and selection means and variances add.
 
     Raises:
         ValueError: For nonfinite means or an inadmissible joint correlation model.
@@ -176,7 +176,7 @@ def compute_signal_sharpe_limit(rho_s: float, rho_r: float, ic: float, cross_ic:
         rho_r: Fixed pairwise return correlation, nonnegative in the large-universe limit.
         ic: Own-asset population IC.
         cross_ic: Cross-asset population IC.
-        periods_per_year: Annualisation factor for serially uncorrelated payoffs.
+        periods_per_year: Annualisation factor for serially uncorrelated signal portfolio returns.
 
     Returns:
         Annualised limiting Sharpe. With zero variance floor the limit is zero for zero IC
@@ -204,7 +204,7 @@ def compute_gaussian_signal_moments(
     """Compute Gaussian moments for arbitrary weights, means and joint covariance blocks.
 
     Args:
-        weights: Asset weights in the payoff sum_i w_i s_i r_i, with no normalisation.
+        weights: Asset weights in the signal portfolio return sum_i w_i s_i r_i, used as supplied.
         signal_cov: Covariance of the signals.
         return_cov: Covariance of the next-period returns.
         signal_return_cov: Cov(s_i, r_j) with signals on rows. This block may be asymmetric.
@@ -212,7 +212,7 @@ def compute_gaussian_signal_moments(
         return_mean: Per-asset population return means, default zero.
 
     Returns:
-        Population payoff moments. Use .sharpe() for the predicted Sharpe.
+        Population moments of the signal portfolio return. Use .sharpe() for the predicted Sharpe.
 
     Raises:
         ValueError: For invalid shapes, nonfinite inputs or invalid covariance blocks.
@@ -284,16 +284,16 @@ def compute_expected_dated_rank_ic(n_assets: int, selection_correlation: float) 
 
 
 def compute_signal_pnl_autocorrelation(ic: float, phi: float, theta: float, lag: int) -> float:
-    """Autocorrelation of the single-asset payoff s_t x_(t+1) at a nonnegative lag.
+    """Autocorrelation of the single-asset signal portfolio return s_t x_(t+1) at a nonnegative lag.
 
     Args:
         ic: Correlation of the signal with the next return.
         phi: AR(1) signal coefficient, 0 <= phi < 1.
         theta: Contemporaneous correlation of the signal innovation and return surprise.
-        lag: Number of periods between payoffs. Lag zero returns one.
+        lag: Number of periods between signal portfolio returns. Lag zero returns one.
 
     Returns:
-        Population payoff autocorrelation under the Gaussian innovation model.
+        Signal portfolio return autocorrelation in the Gaussian innovation model.
     """
     _integer(lag, 'lag', 0)
     _correlations(ic, theta)
@@ -308,7 +308,7 @@ def compute_signal_pnl_autocorrelation(ic: float, phi: float, theta: float, lag:
 
 def compute_signal_variance_ratio(ic: float, phi: float, theta: float,
                                   horizon: int | None = None) -> float:
-    """Variance of an additive H-period payoff divided by H times its one-period variance.
+    """Variance of H summed signal portfolio returns divided by H times the one-period variance.
 
     Args:
         ic: Correlation of the signal with the next return.

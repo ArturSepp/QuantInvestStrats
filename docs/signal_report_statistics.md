@@ -19,8 +19,9 @@ These four summaries can have different signs on the same observations.
 
 ## Dated signal payoff
 
-The qis interface and the report pages use the name payoff for the [signal portfolio return](#signal-portfolio-return)
-of the next section: the option `payoffs=True`, the `payoff*` columns and `plot_dated_payoff_table`.
+The qis interface uses the name payoff for the [signal portfolio return](#signal-portfolio-return) of the
+next section: the option `payoffs=True`, the `payoff*` columns and `plot_dated_payoff_table`. Reports written
+by qis 6.3.0 to 6.3.2 print the name on their pages and link to this section.
 
 ## Signal portfolio return
 
