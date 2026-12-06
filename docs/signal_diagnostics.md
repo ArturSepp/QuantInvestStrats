@@ -539,7 +539,7 @@ mean that the pooled t-statistic overstates the evidence.
 ### Predicted Sharpe of a signal-weighted portfolio
 
 Suppose each asset has a formation signal $s_i$ and a subsequent return $r_i$, both
-standardised to unit **population** variance. The equal-weight payoff is
+standardised to unit **population** variance. The signal portfolio return is
 $P=N^{-1}\sum_i s_i r_i$. Let $a$ be the population correlation of a signal with its own
 asset's return (`ic`) and $c$ its correlation with each other asset's return (`cross_ic`).
 The dated IC is a separate quantity measured across the $N$ assets at a single date.
@@ -553,13 +553,13 @@ $$
 N_{\rm eff}=\frac{N}{1+(N-1)\rho_s\rho_r}.
 $$
 
-The timing payoff is $\bar s\,\bar r$. The selection payoff is
+The timing leg is $\bar s\,\bar r$. The selection leg is
 $N^{-1}\sum_i(s_i-\bar s)(r_i-\bar r)$. Under these assumptions the two legs are independent.
 Their means and variances add. Each leg's Sharpe uses its own standard deviation.
 `compute_signal_portfolio` returns `portfolio`, `timing`, `selection` and `active`.
 Each exposes `mean`, `variance` and `sharpe()`. With a nonzero `signal_mean`, `active`
-subtracts the payoff of holding that fixed mean signal in each asset. A zero-variance payoff
-has an undefined Sharpe (`NaN`).
+subtracts the return from holding that fixed mean signal in each asset. If the signal
+portfolio return or a leg has zero variance, its Sharpe is undefined (`NaN`).
 
 With 100 assets, a monthly own-asset IC of 0.05 and zero cross-asset IC, the predicted
 annual Sharpe is 0.55 for the portfolio, 0.01 for timing and 2.46 for selection.
@@ -597,7 +597,7 @@ and the per-period selection Sharpe both have leading term $\sqrt{N-1}\,\kappa_x
 `compute_expected_dated_rank_ic` converts the selection correlation to the expected finite-sample
 Spearman IC for continuous Gaussian pairs (Xu et al., 2013). If each signal predicts every
 asset equally, $a=c$ and the expected dated IC is zero even though timing can earn the entire
-expected portfolio payoff.
+expected signal portfolio return.
 
 ```python
 rank_ic = ic_model.compute_expected_dated_rank_ic(100, model.selection_correlation)
@@ -627,18 +627,19 @@ np.testing.assert_allclose([moments.mean, moments.variance], [0.042, 0.549748])
 ```
 
 **Annualisation with a persistent signal.** By default `sharpe()` is per period and
-`sharpe(12)` assumes serially uncorrelated monthly payoffs. In the single-asset Gaussian
-AR(1) model, `phi` is the signal persistence and `theta` is the contemporaneous correlation
-of the signal innovation and return surprise. For an $H$-period sum of payoffs, use
+`sharpe(12)` assumes serially uncorrelated monthly signal portfolio returns. In the single-asset
+Gaussian AR(1) model, `phi` is the signal persistence and `theta` is the contemporaneous
+correlation of the signal innovation and return surprise. For an $H$-period sum of signal
+portfolio returns, use
 
 $$
 V_H=1+2\sum_{k=1}^{H-1}(1-k/H)\operatorname{Corr}(P_t,P_{t+k}),\qquad
 \mathrm{SR}_H=\sqrt{H/V_H}\,\mathrm{SR}_1.
 $$
 
-In the monthly example below, the first-lag payoff correlation is 0.0933. Over 12 months the
-variance ratio is 1.586 and the corrected Sharpe is 0.274. Omitting `horizon` gives the
-long-run variance ratio, 1.982 in this case.
+In the monthly example below, the lag-one autocorrelation of the signal portfolio return
+is 0.0933. Over 12 months the variance ratio is 1.586 and the corrected Sharpe is 0.274.
+Omitting `horizon` gives the long-run variance ratio, 1.982 in this case.
 
 ```python
 serial = dict(ic=0.1, phi=0.9, theta=1.0)
@@ -1158,7 +1159,7 @@ model. The diagnostic divides the observed sample standard deviation (`ddof=1`) 
 benchmark. A value of two means twice the reference dispersion. The ratio is descriptive,
 and sampling variation or dependence between dates affects its interpretation.
 
-#### Dated payoff on scores known at formation
+#### Signal portfolio return on scores known at formation
 
 Using the three-asset `windows` example above, give each asset a reference score
 with the opposite sign. Scale each series independently on the history available
@@ -1181,10 +1182,11 @@ assert np.allclose(common.payoff, common.payoff_timing + common.payoff_selection
 ```
 
 The first date has insufficient score history. The remaining assets have identical
-standardised positions within each date, so the timing leg accounts for their payoff.
+standardised positions within each date, so the timing leg accounts for the entire
+signal portfolio return.
 For inference, read `mean_payoff`, `payoff_lower`, `payoff_upper` and `payoff_pvalue`
 at the selected horizon, scope and sample. The guard for short histories also applies
-to the HAC interval. [Report statistics](signal_report_statistics.md#dated-signal-payoff)
+to the HAC interval. [Signal portfolio return in the report guide](signal_report_statistics.md#signal-portfolio-return)
 
 #### Dated slopes and bucket returns
 
@@ -1658,9 +1660,9 @@ not the estimator's `(1, 3, 6)`, and they use the estimator's defaults for `fit_
   diluted by a signal level that drifts through time, and are not the means of the per-date ICs;
   read `mean_IC` from `qis.estimate_ic_ir` for the latter.
 - **Selection and realised performance.** A dated IC measures cross-sectional association. A
-  strategy can earn a positive expected payoff from timing with zero expected dated IC. To
-  assess realised performance under costs, turnover and position limits, use a portfolio
-  backtest. [Portfolio backtesting](portfolio_backtesting.md)
+  positive expected signal portfolio return can come entirely from the timing leg when the
+  expected dated IC is zero. To assess realised performance under costs, turnover and position
+  limits, use a portfolio backtest. [Portfolio backtesting](portfolio_backtesting.md)
 
 ### Pitfalls
 

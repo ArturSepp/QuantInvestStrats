@@ -7,6 +7,10 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- The documentation now calls the dated signal payoff the signal portfolio return. The interface is unchanged.
+
 ## [6.3.1] - 2026-12-06
 
 ### Added

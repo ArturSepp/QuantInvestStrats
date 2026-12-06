@@ -19,27 +19,36 @@ These four summaries can have different signs on the same observations.
 
 ## Dated signal payoff
 
-On each completed window take the equal-weight mean across matched assets of the formation
-score times the forward target. The timing leg is the mean score times the mean target.
-Subtract timing from total payoff to obtain selection, the cross-sectional covariance with
-divisor equal to the matched asset count. Both legs retain the target units for a unit score.
+The qis interface and the report pages use the name payoff for the [signal portfolio return](#signal-portfolio-return)
+of the next section: the option `payoffs=True`, the `payoff*` columns and `plot_dated_payoff_table`.
+
+## Signal portfolio return
+
+The signal portfolio return on a date is the return of the portfolio that holds each matched
+asset in proportion to its formation score. Each asset's weight is its score divided by the
+number of matched assets. The return is therefore the equal-weight mean of formation score
+times forward target across those assets. The timing leg is the mean score times the mean
+target. Subtract the timing leg from the signal portfolio return to obtain the selection leg,
+the cross-sectional covariance with divisor equal to the matched asset count.
+Both legs retain the target units for a unit score.
 Decimal-return exhibits can express them in basis points. Risk-scaled targets use risk units.
 
 Standardise each asset's score by its own expanding mean and population standard deviation
 through formation. The minimum counts finite scores in that asset, horizon and scope.
 Flat histories and histories below the minimum give missing scores. For a comparison,
-subtract the two standardised scores at formation and compute the payoff on common names.
-A constant cross-section can have a defined payoff even when ranks carry no information.
-The mean payoff of a predictable position is zero if the target has conditional mean zero
-given formation information and the sampling mask preserves that null. A raw return premium
-can contribute to the timing leg.
+subtract the two standardised scores at formation and compute the signal portfolio return on
+common names. A constant cross-section can have a defined signal portfolio return even when
+ranks carry no information. With positions fixed at formation, the expected signal portfolio
+return is zero if the target has conditional mean zero given formation information and the
+sampling mask preserves that null. A raw return premium can contribute to the timing leg.
 
-Average the dated differences with the declared date weights. The payoff's selected
-date count and Kish effective count use its own finite dates, including any date with
-a defined payoff and undefined rank IC. Read the two-sided Bartlett
-HAC interval, p-value and the specified Holm family alongside coverage. In the zero-skill
+Average the dated differences with the declared date weights. The selected date count and
+Kish effective count use the dates with a finite signal portfolio return, including dates
+with undefined rank IC. Read the two-sided Bartlett HAC interval, p-value and the specified
+Holm family alongside coverage. In the zero-skill
 simulation of exogenous versus 12-month momentum on staggered raw monthly panels, the
-standardised payoff test rejected in 5.0% of 500 panels two-sided and 6.0% one-sided.
+test of the signal portfolio return using standardised scores rejected in 5.0% of 500 panels
+two-sided and 6.0% one-sided.
 These finite-sample rejection rates depend on the simulation design. The worked example
 is in the [signal diagnostics handbook](signal_diagnostics.md).
 
@@ -173,8 +182,8 @@ native slope and an intercept-fitted slope can differ for the same score. A mini
 These are descriptive fits. Full-history centring can create a negative own-asset IC
 for a score made from past returns even with independent future returns.
 For 12-month trailing-mean momentum the simulated level is approximately −5/T at the
-tested monthly history lengths, where T counts matched dates. The payoff test uses a
-position scaled with information available through formation.
+tested monthly history lengths, where T counts matched dates. The test of the signal portfolio
+return uses a position scaled with information available through formation.
 
 Pair the score at formation with the next completed outcome, then correlate the two series
 within each asset. Pearson uses their values. Spearman uses their within-asset ranks. Each
@@ -261,8 +270,8 @@ The following inference is a legacy diagnostic. The shared calendar bootstrap ca
 preserve a difference in the finite-sample null levels of an exogenous and a return-based
 score. With 250 zero-skill panels and 999 draws, comparing an exogenous score to
 12-month momentum on the raw one-month outcome rejected in 60.0% of panels for IC
-and 62.4% for beta at the nominal one-sided 5% level. For a comparison of predictive
-payoffs use [Dated signal payoff](#dated-signal-payoff).
+and 62.4% for beta at the nominal one-sided 5% level. To compare the returns earned by the
+two scores, see [Signal portfolio return](#signal-portfolio-return).
 
 For each asset, fit candidate and reference scores against the same forward outcome on the
 same dates. Subtract reference from candidate. For multiple offsets, take each forecast's
