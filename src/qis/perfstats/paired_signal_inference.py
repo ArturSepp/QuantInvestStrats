@@ -395,8 +395,27 @@ def compute_paired_history_sensitivity(panel, *, candidate, reference, targets, 
 
     Uses the preformed decision windows, common target coverage and calendar conventions of
     compute_paired_signal_report. Counts refer to original matched observations per asset.
-    Returns the primary report and a table with all groups, horizons and both metrics for
-    each requested cutoff. Intervals are pointwise and Holm families are separate by cutoff.
+
+    Args:
+        panel: Decision windows with asset, formation and realisation dates, horizon,
+            eligibility, group, both scores and the requested forward outcomes.
+        candidate: Column containing the first score in the paired difference.
+        reference: Comparison score column fitted on the same observations as the candidate.
+        targets: Forward outcome columns. All targets share the same eligibility mask.
+        group_column: Column containing the asset classification known at formation.
+        dates: Ordered base decision grid, or None to use each horizon's completed windows.
+        min_dates: Minimum matched dates per asset for the primary report.
+        cutoffs: Minimum histories for the sensitivity table, by default 12, 24, 36 and 50.
+        min_block_rows: Lower bound on bootstrap block length in base decision rows.
+        draws: Number of shared calendar-block bootstrap draws per horizon.
+        seed: Random seed for reproducible paired draws.
+        groups: Optional ordered group labels. Defaults to the observed groups.
+
+    Returns:
+        A pair containing the primary PairedSignalReport and the sensitivity DataFrame.
+        The table reports paired IC and beta differences for each cutoff, target, group
+        and horizon, with pointwise intervals and Holm adjustments within each cutoff,
+        target and metric.
     """
     targets = list(targets)
     cutoffs = _history_cutoffs(cutoffs)

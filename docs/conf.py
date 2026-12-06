@@ -186,6 +186,18 @@ EXPLICIT_MODULES: Dict[str, List[str]] = {
     'qis.utils.quantile_buckets': ['regime_conditional_performance', 'convexity_premium'],
 }
 
+SIGNAL_FUNCTION_METHODOLOGY = {
+    'qis.perfstats.paired_signal_inference.compute_paired_history_sensitivity': (
+        'Minimum history sensitivity', 'signal_report_statistics.html#minimum-history-sensitivity'),
+    'qis.portfolio.attribution.asset_class_beta.compute_asset_class_active_beta': (
+        'Asset-class contributions to active beta',
+        'model_layer_attribution.html#asset-class-contributions-to-active-beta'),
+    'qis.portfolio.attribution.component_score_tilt.compute_component_score_tilt': (
+        'Joint score attribution by eligibility sleeve',
+        'model_layer_attribution.html#joint-score-attribution-by-eligibility-sleeve'),
+}
+autosummary_context = {'signal_methodology': SIGNAL_FUNCTION_METHODOLOGY}
+
 # the handbook chapters that derive the formulas behind each core capability; the API page links
 # to them so that a reader of a signature is one click from its methodology
 CAPABILITY_CHAPTERS: Dict[str, List[str]] = {
@@ -331,6 +343,11 @@ def _write_api_index() -> None:
                                         count_label='exported'))
 
     lines.append(EXPLICIT_HEADING)
+    lines.append("Signal history and score attribution\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n")
+    lines.append(".. autosummary::\n   :toctree: generated\n   :nosignatures:\n"
+                 "   :template: autosummary/signal_function.rst\n\n")
+    lines.extend(f"   {name}\n" for name in SIGNAL_FUNCTION_METHODOLOGY)
+    lines.append("\n")
     for module_name, chapters in EXPLICIT_MODULES.items():
         lines.extend(_autosummary_block(names=_explicit_names(module_name), underline='~',
                                         title=module_name, count_label='documented',
