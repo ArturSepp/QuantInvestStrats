@@ -1,6 +1,6 @@
 {
   "generated_by": "tools/paper_audit.py",
-  "measured_at_commit": "967a4bf7d993058001b5015b077ebc2c0fa08b3f",
+  "measured_at_commit": "74bbf3f7eeb5377edd984a50eb9253beb9bc94ba",
   "note": "every number paper.md quotes. Regenerate with python tools/paper_audit.py; the package paper-audit test fails when this file and the repository disagree.",
   "metrics": {
     "active_months": {
@@ -52,7 +52,7 @@
       "paper_phrase": null
     },
     "commits": {
-      "value": 1205,
+      "value": 1207,
       "how": "git rev-list --count HEAD",
       "live": false,
       "paper_phrase": null

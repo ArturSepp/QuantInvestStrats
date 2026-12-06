@@ -7,6 +7,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.3.3] - 2026-12-06
+
 ### Changed
 
 - The signal IC factsheet renames the page title from “Dated payoff” to “Signal portfolio return”
