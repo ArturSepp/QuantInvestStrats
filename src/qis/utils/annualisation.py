@@ -201,7 +201,8 @@ def infer_annualisation_factor_from_df(data: Union[pd.DataFrame, pd.Series]) -> 
     Sharpe ratio silently.
 
     Args:
-        data: frame or series with a date index. Fewer than three observations cannot support an
+        data: frame or series with a date index. DatetimeIndex cadence is inferred in
+            chronological order. Fewer than three observations cannot support an
             inference. Valid semi-month frequency metadata takes precedence because a short sample
             can resemble fixed-day data and its general cadence is not recoverable from spacing.
 
@@ -209,10 +210,13 @@ def infer_annualisation_factor_from_df(data: Union[pd.DataFrame, pd.Series]) -> 
         periods per year. Falls back to the business-day count with a UserWarning when neither
         inference nor supported index metadata identifies the frequency
     """
-    if len(data.index) < 3:
+    index = data.index
+    if len(index) < 3:
         freq = None
     else:
-        index_freq = getattr(data.index, 'freqstr', None)
+        if isinstance(index, pd.DatetimeIndex) and not index.is_monotonic_increasing:
+            index = index.sort_values()
+        index_freq = getattr(index, 'freqstr', None)
         if index_freq is not None and _SEMI_MONTH_FREQUENCY.fullmatch(index_freq):
             try:
                 semi_month_offset = pd.tseries.frequencies.to_offset(index_freq.upper())
@@ -224,7 +228,7 @@ def infer_annualisation_factor_from_df(data: Union[pd.DataFrame, pd.Series]) -> 
         if semi_month_offset is not None and semi_month_offset.n > 0:
             freq = index_freq
         else:
-            freq = _infer_freq(data.index)
+            freq = _infer_freq(index)
 
     if freq is None:
         warnings.warn(
