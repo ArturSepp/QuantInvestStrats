@@ -44,6 +44,7 @@ The [worked example](#worked-example) provides both arithmetic and seeded exampl
 |---|---|
 | How much alpha did adding signals to the risk model contribute? | [Full-minus-risk attribution](#full-minus-risk-attribution) gives the paired alpha, benchmark beta and confidence interval. |
 | Which asset classes account for that active beta? | [Asset-class contributions](#asset-class-contributions-to-active-beta) reconcile opening holdings to the gross NAV spread. |
+| How much alpha did each production score contribute? | [Joint score attribution by eligibility sleeve](#joint-score-attribution-by-eligibility-sleeve) gives the risk, full-minus-risk and full-model contributions and their intervals. |
 | What did each layer add over the full sample? | [OLS/HAC](#full-sample-olshac-inference): alpha, beta, intervals and exact return components |
 | How did alpha accrue under previously estimated betas? | [Lagged EWMA](#lagged-no-look-ahead-ewma-beta-realised-and-cumulative-alpha): realised components and cumulative paths |
 | What is the current estimate with recency weights? | [Endpoint EWMA-WLS](#current-endpoint-geometric-ewma-wls-regression): weighted estimates and HAC intervals |
@@ -611,9 +612,14 @@ on each date, so their slopes on the same benchmark and dates sum to $\hat\beta_
 The asset-class table uses the full-sample regression. The sign of its beta contribution
 depends on how the class's active returns co-move with the benchmark.
 
-The QIS layer result supplies the gross returns in `periodic_returns`. A reporting caller supplies
-opening instrument weights, valuation returns and class membership to produce the holdings
-table. The [score-tilt decomposition](#how-much-layer-alpha-came-from-the-score-tilt)
+`compute_asset_class_active_beta` takes the full-sample layer result, each leg's realised
+opening weights and arithmetic instrument P&L, and the instrument-to-class mapping. Date
+weights at formation and P&L at realisation. Missing class labels appear as `Unclassified`.
+The `NAV less opening holdings` row carries any material NAV reconciliation and has no
+opening weight. The `Log beta` column is dimensionless and its total equals the full-minus-risk
+benchmark beta. [QIS implementation](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/attribution/asset_class_beta.py)
+
+The [score-tilt decomposition](#how-much-layer-alpha-came-from-the-score-tilt)
 answers a separate question about the portion explained by exposure to the production score.
 
 ### How much layer alpha came from the score tilt?
@@ -654,6 +660,59 @@ Windows with insufficient scored breadth or a constant score are excluded from a
 three columns and counted in the memo. Compare with the NAV bridge on those same dates.
 The [score-tilt implementation](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/attribution/score_tilt.py)
 returns the dated terms, regression table, coverage and exclusions.
+
+### Joint score attribution by eligibility sleeve
+
+Which part of full-minus-risk alpha came from changing exposure to each production score?
+Fit one equal-weight cross-sectional regression per holding window, then apply its payoffs
+to each portfolio's realised opening weights. In the MAC example the Beta sleeve uses both
+low beta and momentum, and the manager sleeve uses Managers Alpha. The caller supplies the
+score panels, sleeve membership, observed-price mask, valuation returns and opening holdings.
+Each included instrument needs a finite aggregate score, observed price endpoints and every
+score assigned to its sleeve. Each sleeve needs at least five instruments. A constant applicable
+score or a rank-deficient design excludes the entire window from every column.
+
+For instrument $i$ in sleeve $s$, regress its subsequent arithmetic return $r_i$ on the
+formation scores applicable to that sleeve. Standardise each score within the eligible sleeve
+using its equal-weight mean and population standard deviation. The fitted equation is
+
+$$
+r_i=\mu_s+\sum_{k\in s} b_k z_{ik}+\epsilon_i.
+$$
+
+The sleeve intercept $\mu_s$ is its equal-weight realised return because its scores are
+centered. The low-beta slope controls for momentum and the momentum slope controls for
+low beta. Managers Alpha is fitted on the eligible managers. A score contributes only
+through instruments in its own sleeve.
+
+For layer $L$, let $w_i^L$ be its realised opening weight, $U_s$ the eligible names of
+sleeve $s$, $U$ their union and $W_s^L=\sum_{i\in U_s}w_i^L$. Let $r_B$ be the static
+benchmark's simple return and let $\ell_B$ and $\ell_L$ be the benchmark and gross layer
+NAV log returns over the same window. Every row starts with a dated value in return units.
+
+| Slide row | Dated value for the risk or full portfolio |
+|---|---|
+| Low beta | Low-beta partial slope times the opening low-beta tilt, $b_{\mathrm{LB}}\sum_{i\in U_{\mathrm{Beta}}} w_i^L z_{i,\mathrm{LB}}$. |
+| Momentum | Momentum partial slope times the opening momentum tilt, $b_{\mathrm{Mom}}\sum_{i\in U_{\mathrm{Beta}}} w_i^L z_{i,\mathrm{Mom}}$. |
+| Managers Alpha | Manager-score slope times the opening manager-score tilt, $b_{\mathrm{Mgr}}\sum_{i\in U_{\mathrm{Mgr}}} w_i^L z_{i,\mathrm{Mgr}}$. |
+| Sleeve means and outside holdings | $\sum_s W_s^L\mu_s+\sum_{i\notin U}w_i^Lr_i-r_B$. Each eligible sleeve earns its equal-weight mean on the capital the portfolio allocated to it. Holdings outside the fit earn their valuation P&L. Deduct the arithmetic benchmark return once. |
+| Within-sleeve residual | $\sum_{i\in U}w_i^L\epsilon_i$. Each eligible holding earns its actual return less its fitted sleeve mean and score effects. Residuals sum to zero with equal weights in each sleeve, but their opening-portfolio-weighted sum can be material. |
+| Log-return reconciliation | $(\ell_L-\ell_B)-(\sum_i w_i^Lr_i-r_B)$. This converts the reconstructed arithmetic active return to the observed gross log spread and includes any holdings-to-NAV difference. |
+| Layer | $\ell_L$, the observed gross NAV log return. The six preceding rows sum to $\ell_L-\ell_B$ each period. Benchmark log return has zero intercept against itself, so those six annual alphas sum to the layer alpha. |
+
+**Risk layer** uses risk-portfolio holdings and NAV. **Total** uses the full model's holdings
+and NAV. **Signals in the model** subtracts each dated risk contribution from the corresponding
+full contribution. Its Layer row is $\ell_F-\ell_R$. The benchmark deduction in the sleeve-means
+row cancels in this column. A portfolio built with its optimizer scores set to zero can still
+hold instruments with nonzero score tilts.
+
+For each row and column regress the dated values on the common benchmark log returns with an
+intercept and equal weight per retained date. The displayed alpha is the periodic intercept
+times $\mathrm{af}$ (12 for monthly MAC). Multiply by 10,000 to display annual basis points.
+Apply the same annualisation to both ends of the pointwise Bartlett HAC interval. MAC uses
+three monthly lags, the small-sample correction and a 95% normal interval. Fitting the dated
+full-minus-risk differences preserves covariance between the legs in that column's interval.
+All columns use the same retained windows. [QIS component score-tilt implementation](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/attribution/component_score_tilt.py)
 
 ### Measuring the impact of a model feature
 
@@ -1000,6 +1059,8 @@ experiments.
 | Common-sample layer log returns | $\ell_{L,t}=\log V_{L,t}-\log V_{L,t-1}$ on the intersection of valid ranges | `periodic_returns` of every result |
 | Full-sample layer regressions and intervals | OLS of $\ell_L$ on $\ell_B$; $\mathrm{af}(\hat\alpha_L\pm z_{\gamma}\,\mathrm{se})$ | `qis.compute_model_layer_alpha_beta_attribution`, `regression_table` |
 | Exact return bridge | $\ell_{F,t}=\hat\beta_F\ell_{B,t}+a_{R,t}+a_{S,t}+a_{I,t}$ | `component_returns`, `annualised_components` |
+| Asset-class contributions to active beta | Full-minus-risk class log contributions regressed on benchmark log returns | `qis.portfolio.attribution.asset_class_beta.compute_asset_class_active_beta` |
+| Joint score attribution by sleeve | Partial score payoffs times opening tilts, reconciled to the gross log spread | `qis.portfolio.attribution.component_score_tilt.compute_component_score_tilt` |
 | Lagged realised alpha | $a_{L,t}=\ell_{L,t}-b_{L,t}\ell_{B,t}$ with $b_{L,t}=\hat\beta_{L,t-h}$ | `qis.compute_model_layer_ewma_alpha_attribution` |
 | Current EWMA of realised alpha | $\mathrm{af}\,\mathcal{E}_t[a_L]$ | `current_ewma_annualised_alpha` property |
 | Post-warm-up cumulative alpha | Sum of $a_{L,t'}$ after a base date, zero on it | `qis.compute_model_layer_cumulative_alpha_after_warmup` |
