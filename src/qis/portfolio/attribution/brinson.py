@@ -8,6 +8,22 @@ from qis.utils.df_groups import agg_df_by_groups_ax1
 from qis.portfolio.attribution.group_exposures import resolve_group_partition
 
 
+def _weight_difference(strategy: pd.DataFrame, benchmark: pd.DataFrame) -> pd.DataFrame:
+    """Subtract integer pairs involving unsigned weights before converting the result to float."""
+    benchmark_types = benchmark.dtypes
+    exact_groups = [
+        group for group, dtype in strategy.dtypes.items()
+        if (dtype.kind, benchmark_types.at[group].kind) in {('u', 'u'), ('u', 'i'), ('i', 'u')}
+    ]
+    if not exact_groups:
+        return strategy - benchmark
+
+    # Python integers preserve adjacent uint64 values and can represent a negative result.
+    integer_types = dict.fromkeys(exact_groups, object)
+    difference = strategy.astype(integer_types) - benchmark.astype(integer_types)
+    return difference.astype(dict.fromkeys(exact_groups, float))
+
+
 def _link_effects(
         effects: pd.DataFrame, strategy_returns: pd.Series, benchmark_returns: pd.Series,
 ) -> pd.DataFrame:
@@ -138,7 +154,7 @@ def compute_brinson_attribution_table(
     sr = sp.div(sw.where(sw.ne(0.0))).fillna(0.0)
     br = bp.div(bw.where(bw.ne(0.0))).fillna(0.0)
     active = sp - bp
-    allocation = (sw - bw) * br
+    allocation = _weight_difference(sw, bw) * br
     selection = bw * (sr - br)
     interaction = active - allocation - selection
     if is_exclude_interaction_term:
