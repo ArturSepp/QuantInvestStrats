@@ -9,7 +9,7 @@ authors:
 repository-code: "https://github.com/ArturSepp/QuantInvestStrats"
 url: "https://pypi.org/project/qis/"
 license: MIT
-version: 6.3.1
+version: 6.3.2
 date-released: "2026-12-06"
 preferred-citation:
   type: article

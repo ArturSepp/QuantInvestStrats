@@ -7,9 +7,19 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.3.2] - 2026-12-06
+
+### Added
+
+- `compute_asset_class_active_beta` breaks down active benchmark beta by asset class.
+- `compute_component_score_tilt` attributes model-layer alpha to individual scores
+  on their common universe.
+
 ### Changed
 
-- The documentation now calls the dated signal payoff the signal portfolio return. The interface is unchanged.
+- The statistics guide now calls the dated signal payoff the signal portfolio return.
+  Existing links to `#dated-signal-payoff` lead readers to `#signal-portfolio-return`
+  in both the online and packaged guides.
 
 ## [6.3.1] - 2026-12-06
 
