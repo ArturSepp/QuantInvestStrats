@@ -1,6 +1,6 @@
 {
   "generated_by": "tools/paper_audit.py",
-  "measured_at_commit": "4a8abac2e369ac5711e0716212129d01c09e5c99",
+  "measured_at_commit": "ffac11d34caa68744f7ed49a7bef65ef9625f309",
   "note": "every number paper.md quotes. Regenerate with python tools/paper_audit.py; the package paper-audit test fails when this file and the repository disagree.",
   "metrics": {
     "active_months": {
@@ -46,13 +46,13 @@
       "paper_phrase": "14 capability groups"
     },
     "collected_tests": {
-      "value": 9720,
+      "value": 9743,
       "how": "pytest --collect-only -q, summed over files, core install",
       "live": false,
       "paper_phrase": null
     },
     "commits": {
-      "value": 1197,
+      "value": 1201,
       "how": "git rev-list --count HEAD",
       "live": false,
       "paper_phrase": null
@@ -106,10 +106,10 @@
       "paper_phrase": null
     },
     "exported_symbols": {
-      "value": 507,
+      "value": 509,
       "how": "len(qis.__all__)",
       "live": true,
-      "paper_phrase": "holds 507 names"
+      "paper_phrase": "holds 509 names"
     },
     "first_commit_month": {
       "value": "2022-12",

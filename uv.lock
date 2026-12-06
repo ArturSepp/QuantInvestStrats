@@ -3165,7 +3165,7 @@ wheels = [
 
 [[package]]
 name = "qis"
-version = "6.3.0"
+version = "6.3.1"
 source = { editable = "." }
 dependencies = [
     { name = "matplotlib" },

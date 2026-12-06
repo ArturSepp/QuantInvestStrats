@@ -7,6 +7,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.3.1] - 2026-12-06
+
 ### Added
 
 - `compute_score_tilt_attribution` splits gross risk-layer and full-model alpha into
