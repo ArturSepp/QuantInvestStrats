@@ -216,5 +216,5 @@ def compute_component_score_tilt(
             rows.append((layer, name, *values))
     summary = pd.DataFrame(rows, columns=['Layer', 'Term', 'Annual alpha', 'CI low', 'CI high',
                                           'Benchmark beta']).set_index(['Layer', 'Term'])
-    contributions = pd.concat([dated[layer] for layer in LAYERS], axis=1, keys=LAYERS)
+    contributions = pd.concat([dated[layer] for layer in LAYERS], axis=1, keys=LAYERS, sort=True)
     return ComponentScoreTilt(summary, contributions, coverage, pd.DataFrame(details, index=dates))

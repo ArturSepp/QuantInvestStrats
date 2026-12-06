@@ -7,6 +7,14 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.3.4] - 2026-12-06
+
+This PyPI release includes the signal portfolio return labels and direct guide links from 6.3.3.
+
+### Fixed
+
+- The component score attribution table explicitly orders the joined layers by realisation date.
+
 ## [6.3.3] - 2026-12-06
 
 ### Changed
