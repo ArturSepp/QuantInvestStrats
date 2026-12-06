@@ -29,6 +29,23 @@ class ScoreTiltAttribution:
     memo: pd.Series
     excluded_windows: pd.DataFrame
 
+    @property
+    def window_diagnostics(self) -> pd.DataFrame:
+        """Return monthly or other native-frequency fits and gross active score contributions.
+
+        The index is the realisation date. Excluded windows retain their formation date,
+        matched asset count and exclusion reason, with undefined fits and contributions.
+        Slopes and contributions use arithmetic returns in decimal units.
+        """
+        fits = self.window_statistics.assign(
+            status='Fitted',
+            active_tilt=self.window_statistics['full_tilt'] - self.window_statistics['risk_tilt'],
+            score_contribution=self.dated_terms[('Signals in the model', 'Score tilt')],
+        )
+        if self.excluded_windows.empty:
+            return fits
+        return pd.concat([fits, self.excluded_windows]).sort_index()
+
 
 def compute_score_tilt_attribution(
         observations: pd.DataFrame, risk_weights: pd.DataFrame, full_weights: pd.DataFrame,

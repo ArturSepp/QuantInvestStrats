@@ -32,6 +32,26 @@ class ComponentScoreTilt:
     coverage: pd.DataFrame
     fits: pd.DataFrame
 
+    def signals_alpha_bridge(self, bridge: ModelLayerAlphaBetaAttribution) -> pd.DataFrame:
+        """Explain full-minus-risk alpha by mean contribution and benchmark adjustment.
+
+        Args:
+            bridge: The benchmark log returns and frequency used for the original fit.
+
+        Returns:
+            Annual return contributions and pointwise alpha bounds in decimal units.
+            Benchmark beta is unannualised. Only retained regression dates enter the means.
+        """
+        layer = 'Signals in the model'
+        dated = self.contributions[layer]
+        benchmark = bridge.periodic_returns.loc[dated.index, 'Benchmark']
+        annual = get_annualization_factor(freq=bridge.freq)
+        table = self.summary.loc[layer].copy()
+        table['Mean contribution'] = annual * dated.mean()
+        table['Benchmark adjustment'] = -annual * benchmark.mean() * table['Benchmark beta']
+        return table[['Mean contribution', 'Benchmark beta', 'Benchmark adjustment',
+                      'Annual alpha', 'CI low', 'CI high']]
+
 
 def _design_matrix(start, names_by_sleeve, sleeve_scores, panels, columns):
     """Build the cross-section in sleeve order with one intercept per sleeve."""

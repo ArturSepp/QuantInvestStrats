@@ -89,6 +89,16 @@ def test_unscored_holding_and_common_date_exclusions():
     assert result.memo['n_windows'] == 238
     assert result.memo['n_excluded'] == 2
     assert result.excluded_windows.index.tolist() == dates[1:3].tolist()
+    windows = result.window_diagnostics
+    assert len(windows) == 240
+    assert windows.index.name == 'realisation_date'
+    pd.testing.assert_series_equal(windows.loc[result.excluded_windows.index, 'status'],
+                                   result.excluded_windows['status'], check_freq=False)
+    assert windows.loc[dates[1:3], 'score_contribution'].isna().all()
+    valid = windows.loc[windows.status.eq('Fitted')]
+    np.testing.assert_allclose(valid.active_tilt, valid.full_tilt - valid.risk_tilt)
+    np.testing.assert_allclose(valid.score_contribution, valid.slope * valid.active_tilt,
+                               atol=1e-14)
     rows = obs[obs.formation_date == dates[2]].set_index('asset')
     r = rows['return']
     w = args['risk_weights'].loc[dates[2]]

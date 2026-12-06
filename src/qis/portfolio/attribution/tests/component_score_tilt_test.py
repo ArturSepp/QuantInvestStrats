@@ -76,6 +76,13 @@ def test_component_terms_and_paired_hac_on_retained_windows():
     valid = ends.delete([1, 2, 3])
     expected = {leg: pd.DataFrame(rows, index=ends).loc[valid] for leg, rows in reference.items()}
     expected['Signals in the model'] = expected['Total'] - expected['Risk layer']
+    report = result.signals_alpha_bridge(bridge)
+    for term, y in expected['Signals in the model'].items():
+        x = nav.loc[valid, 'Benchmark']
+        beta = y.cov(x) / x.var()
+        assert report.at[term, 'Mean contribution'] == pytest.approx(12 * y.mean())
+        assert report.at[term, 'Benchmark adjustment'] == pytest.approx(-12 * beta * x.mean())
+        assert report.at[term, 'Annual alpha'] == pytest.approx(12 * (y.mean() - beta * x.mean()))
     for leg, terms in expected.items():
         for term, y in terms.items():
             np.testing.assert_allclose(result.contributions[leg, term].loc[valid], y, atol=1e-14)
