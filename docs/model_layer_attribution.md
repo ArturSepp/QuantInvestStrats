@@ -42,6 +42,8 @@ The [worked example](#worked-example) provides both arithmetic and seeded exampl
 
 | Question | Method and output |
 |---|---|
+| How much alpha did adding signals to the risk model contribute? | [Full-minus-risk attribution](#full-minus-risk-attribution) gives the paired alpha, benchmark beta and confidence interval. |
+| Which asset classes account for that active beta? | [Asset-class contributions](#asset-class-contributions-to-active-beta) reconcile opening holdings to the gross NAV spread. |
 | What did each layer add over the full sample? | [OLS/HAC](#full-sample-olshac-inference): alpha, beta, intervals and exact return components |
 | How did alpha accrue under previously estimated betas? | [Lagged EWMA](#lagged-no-look-ahead-ewma-beta-realised-and-cumulative-alpha): realised components and cumulative paths |
 | What is the current estimate with recency weights? | [Endpoint EWMA-WLS](#current-endpoint-geometric-ewma-wls-regression): weighted estimates and HAC intervals |
@@ -111,7 +113,7 @@ information. Neither residual alone establishes skill or captures every nonlinea
 | $V_{L,t}$ | Positive NAV of layer $L$ at $t$ | Common currency, dates and valuation basis |
 | $B,R,S,F,F^{\mathrm{net}}$ | Benchmark, risk layer, signal layer, gross and net full model | Supplied NAVs; $F^{\mathrm{net}}$ is optional |
 | $I$, $C$ | Integration and trading-cost drag | Return differences, not supplied NAVs |
-| $\ell_{L,t}$ | Log return of layer $L$ over $(t-1,t]$ | Decimal per period of `freq`; every return in this chapter is a log return |
+| $\ell_{L,t}$ | Log return of layer $L$ over $(t-1,t]$ | Decimal per period of `freq`. Holdings calculations also use arithmetic returns. |
 | $\bar\ell_L$, $\bar\ell^{\,\omega}_L$ | Sample mean and $\omega$-weighted mean of $\ell_{L,t}$ | Per period |
 | $\alpha_L,\beta_L,\varepsilon_{L,t}$ | Intercept, benchmark slope and residual of layer $L$ | $\alpha$ per period; $\beta$ dimensionless |
 | $a_{L,t}$ | Alpha component of layer $L$ in a return bridge | Periodic log return |
@@ -559,6 +561,61 @@ $\mathrm{af}\,\hat\alpha_F$ is the `Full Model` row of the table.
 The kernel follows [Newey and West (1987)](https://www.nber.org/papers/t0055);
 the correction and lag-rule convention follow the [statsmodels HAC implementation](https://www.statsmodels.org/stable/generated/statsmodels.stats.sandwich_covariance.cov_hac.html).
 
+### Full-minus-risk attribution
+
+The **risk-layer alpha** bar measures the gross model with optimiser scores set to zero.
+The **signals in the model alpha** bar measures the incremental effect of enabling those scores
+under the model's portfolio construction rules. On the common dates, regress the difference
+between the two gross NAV log returns on the static benchmark log return with an intercept.
+Linearity in the response gives
+
+$$
+\hat\alpha_{F-R}=\hat\alpha_F-\hat\alpha_R=\hat\alpha_S+\hat\alpha_I,\qquad
+\hat\beta_{F-R}=\hat\beta_F-\hat\beta_R.
+$$
+
+The two annualised alpha bars sum to gross full-model alpha. The mean return spread also
+includes $\hat\beta_{F-R}\bar\ell_B$. A negative active beta means the full model had lower
+benchmark sensitivity than the risk layer. Both portfolios can hold long positions throughout.
+
+| Display | How to obtain the signals contribution |
+|---|---|
+| In-sample bridge | Fit the paired return spread with equal date weights. Annualise the intercept and its Bartlett HAC bounds by the same factor. |
+| Current 36-month EWMA bridge | Fit the same spread using geometric weights with a 36-observation span and monthly returns. The span sets the decay rate. The regression uses the available history through the endpoint. Compute the paired interval from the weighted regression scores so it includes covariance between the two legs. |
+| EWMA regression history | At each endpoint, subtract the risk intercept from the full-model intercept fitted through that date. The last point equals the current signals bar. |
+| Cumulative realised alpha | At each date, subtract the risk layer's realised alpha from the full model's, using each layer's lagged beta. Accumulate those differences after the chosen warm-up. |
+| Sharpe contributions | Divide the incremental alpha contribution by the same annualised volatility used for the other model bars, on the same weighting basis. |
+
+### Asset-class contributions to active beta
+
+For instrument $i$, opening active weight is its realised full-model weight less its realised
+risk-layer weight. Within each class, sum the positive differences for the overweight column
+and the negative differences for the underweight column, then average across dates. The net
+column is their sum. An instrument with a negative difference can still have a positive
+weight in both portfolios.
+
+For each leg $L$ and class $g$, let $c_{L,g,t}$ be the sum of opening instrument weights
+times subsequent arithmetic returns. Let $r_{L,t}$ be that leg's arithmetic NAV return.
+Include any NAV return unexplained by opening holdings as a separate reconciliation row.
+To recover the full-minus-risk **log-return beta**, first scale each leg's class contributions
+by its own log-to-arithmetic return ratio, then subtract the two legs:
+
+$$
+k_{L,t}=\frac{\log(1+r_{L,t})}{r_{L,t}},\qquad
+d_{g,t}=k_{F,t}c_{F,g,t}-k_{R,t}c_{R,g,t},\qquad
+\hat\beta_g=\frac{\operatorname{Cov}(d_g,\ell_B)}{\operatorname{Var}(\ell_B)}.
+$$
+
+Use $k_{L,t}=1$ at zero return. The class contributions sum to $\ell_{F,t}-\ell_{R,t}$
+on each date, so their slopes on the same benchmark and dates sum to $\hat\beta_{F-R}$.
+The asset-class table uses the full-sample regression. The sign of its beta contribution
+depends on how the class's active returns co-move with the benchmark.
+
+The QIS layer result supplies the gross returns in `periodic_returns`. A reporting caller supplies
+opening instrument weights, valuation returns and class membership to produce the holdings
+table. The [score-tilt decomposition](#how-much-layer-alpha-came-from-the-score-tilt)
+answers a separate question about the portion explained by exposure to the production score.
+
 ### How much layer alpha came from the score tilt?
 
 At the start of each window take the production score and the weights actually held.
@@ -746,7 +803,20 @@ np.testing.assert_allclose(
     attribution.periodic_returns['Full Model'], atol=1e-12,
 )
 assert np.isclose(attribution.annualised_components['Full Model Return'], 0.078)
+from qis.utils.regression import estimate_hac_regression
+
+returns = attribution.periodic_returns
+spread = (returns['Full Model'] - returns['Risk Layer']).rename('Spread')
+for span in (None, 36):
+    paired = estimate_hac_regression(y=spread, x=returns['Benchmark'], span=span, hac_lags=0)
+    np.testing.assert_allclose(12 * paired.coefficients.at['Intercept', 'Spread'], 0.018)
+    np.testing.assert_allclose(paired.coefficients.at['Benchmark', 'Spread'], -0.3)
 ~~~
+
+In this example, risk-layer alpha of 1.2% and incremental signals alpha of 1.8% per year
+sum to gross alpha of 3.0%. Adding systematic return of 4.8% gives the full-model return
+of 7.8%. Both weighting schemes give the same coefficients here because the synthetic
+returns lie exactly on their regression lines.
 
 ### Runnable layer and feature workflow
 
