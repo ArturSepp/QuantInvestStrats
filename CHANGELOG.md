@@ -7,6 +7,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- Annualisation now infers cadence from dates in chronological order, so changing the row
+  order of monthly returns preserves their annual tracking error and information ratio.
+
 ## [6.3.0] - 2026-12-05
 
 ### Added
