@@ -25,8 +25,9 @@ reports.
 [qis — Quantitative Investment Strategies](https://github.com/ArturSepp/QuantInvestStrats)
 is a Python library for performance analytics, portfolio backtesting, risk analysis and factsheet
 reporting. It works with price and NAV time series and externally constructed portfolio weights.
-These guides explain the methods, calculation conventions and runnable examples behind its reports.
 
+Use the [portfolio risk monitoring guide](risk_monitoring.md) to calculate volatility, tracking
+error and drawdowns for a multi-asset portfolio.
 
 ## Versions and compatibility
 

@@ -2,11 +2,13 @@
 myst:
   html_meta:
     description: >-
-      Brinson allocation, selection and interaction in qis: prior realised weights,
-      arithmetic contributions, Frongello linking, costs and NAV reconciliation.
+      Calculate allocation, selection and interaction effects from portfolio and benchmark
+      weights and returns. Link the effects across periods using the Frongello method.
 ---
 
-# Brinson attribution: contributions, sector returns and linking
+<a id="brinson-attribution-contributions-sector-returns-and-linking"></a>
+
+# How to calculate Brinson attribution in Python
 
 *Author: [Artur Sepp](https://github.com/ArturSepp) / First recorded: [2026-09-13](https://github.com/ArturSepp/QuantInvestStrats/commit/29fb6ce856e4480d9643508842a7ef5beff56cf9)*
 
