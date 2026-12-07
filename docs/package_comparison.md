@@ -2,11 +2,13 @@
 myst:
   html_meta:
     description: >-
-      Compare the documented inputs and workflows of qis, bt, QuantStats,
-      pyfolio-reloaded and open-source vectorbt, with links to primary sources.
+      Choose a Python portfolio tool for tear sheets or backtests based on the data you have.
+      Find the migration guide for moving pyfolio-reloaded reports to qis.
 ---
 
-# Choosing between qis, bt, QuantStats, pyfolio-reloaded, and vectorbt
+<a id="choosing-between-qis-bt-quantstats-pyfolio-reloaded-and-vectorbt"></a>
+
+# Compare qis, pyfolio-reloaded, QuantStats, bt and vectorbt
 
 *Author: [Artur Sepp](https://github.com/ArturSepp) / First recorded: [2026-08-15](https://github.com/ArturSepp/QuantInvestStrats/commit/378db166e53ca50c0e5adcdaf5b7c5749ca0e9f5)*
 

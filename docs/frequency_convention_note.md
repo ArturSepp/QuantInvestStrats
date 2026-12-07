@@ -2,13 +2,14 @@
 myst:
   html_meta:
     description: >-
-      How reporting frequency affects volatility, Sharpe ratios and higher moments,
-      and how qis calibrates factsheet windows, frequency guards and panel labels.
+      Compare annualised volatility and Sharpe ratios from daily and monthly returns. See how
+      serial correlation affects the estimates and how qis sets its factsheet windows.
 ---
 
 <a id="performance-statistics-are-frequency-relative-a-reporting-convention-for-internally-consistent-factsheets"></a>
+<a id="performance-statistics-and-reporting-frequency"></a>
 
-# Performance statistics and reporting frequency
+# How reporting frequency affects volatility and Sharpe ratios
 
 *Author: [Artur Sepp](https://github.com/ArturSepp) / First recorded: [2026-06-19](https://github.com/ArturSepp/QuantInvestStrats/commit/a39da9f97a11a25848e1d6ff8bc644f7501d53a8)*
 

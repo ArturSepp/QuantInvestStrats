@@ -2,12 +2,13 @@
 myst:
   html_meta:
     description: >-
-      Euler decomposition of portfolio volatility, active risk and normal value at risk into
-      additive position contributions, and the exact contracts of the qis covariance, EWM and
-      VaR functions that compute them.
+      Use weights and a covariance matrix to calculate each holding's share of portfolio
+      volatility. Apply the same Euler decomposition to active weights to explain tracking error.
 ---
 
-# Portfolio risk and Euler contributions
+<a id="portfolio-risk-and-euler-contributions"></a>
+
+# How to calculate portfolio risk contributions in Python
 
 *Author: [Artur Sepp](https://github.com/ArturSepp) / First recorded: [2026-09-25](https://github.com/ArturSepp/QuantInvestStrats/commit/ddee40a0f97780a6bfe3a8623dbd65e113805e90)*
 
