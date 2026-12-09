@@ -47,9 +47,14 @@ def test_manifest_keeps_reviewed_legacy_and_compiled_entry_points():
         for name in {"OhlcEstimatorType", "TrainLivePeriod", "TrainLiveSamples",
                      "estimate_hf_ohlc_vol", "estimate_ohlc_var"}
     } | {"/_sources/_included/factsheets.md.txt"}
+    old_module = "/_modules/qis/perfstats/model_layer_attribution.html"
     assert sources == {f"/api/generated/qis.{name}.html" for name in names} | {
         f"/_included/{name}.html" for name in mirrors
-    } | raw_sources
+    } | raw_sources | {old_module}
+    destinations = {r["from_url"]: r["to_url"] for r in manifest["redirects"]}
+    assert destinations[old_module] == (
+        manifest["site"] + "/en/stable/_modules/qis/portfolio/attribution/model_layer.html"
+    )
     assert all(r["http_status"] == 301 and r["force"] is False for r in manifest["redirects"])
 
 

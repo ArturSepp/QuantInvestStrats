@@ -40,6 +40,15 @@
       "enabled": true
     },
     {
+      "from_url": "/_modules/qis/perfstats/model_layer_attribution.html",
+      "to_url": "https://quantinveststrats.readthedocs.io/en/stable/_modules/qis/portfolio/attribution/model_layer.html",
+      "description": "Model-layer attribution moved from qis.perfstats.model_layer_attribution to qis.portfolio.attribution.model_layer.",
+      "redirect_type": "page",
+      "http_status": 301,
+      "force": false,
+      "enabled": true
+    },
+    {
       "from_url": "/api/generated/qis.LastLabel.html",
       "to_url": "https://quantinveststrats.readthedocs.io/en/stable/api/generated/qis.plot_time_series.html#qis.plot_time_series",
       "description": "LastLabel was removed; the current plot_time_series contract describes legend_stats.",
