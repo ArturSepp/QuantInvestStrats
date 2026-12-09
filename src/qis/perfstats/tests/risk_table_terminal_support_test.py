@@ -471,6 +471,23 @@ def test_compute_ra_perf_table_with_benchmark_uses_joint_terminal_support(
         is_log_returns=is_log_returns,
     )
 
+    tre = float(table.loc["Terminated", "Ex-post TRE"])
+    expected_tre = np.sqrt(_ANNUALIZATION_FACTOR) * np.std(
+        asset_returns - benchmark_returns, ddof=1,
+    )
+    np.testing.assert_allclose(tre, expected_tre, rtol=0.0, atol=_TOLERANCE)
+    np.testing.assert_allclose(
+        tre**2,
+        _ANNUALIZATION_FACTOR * (
+            (beta - 1.0)**2 * np.var(benchmark_returns, ddof=1)
+            + (1.0 - r_squared) * np.var(asset_returns, ddof=1)
+        ),
+        rtol=0.0,
+        atol=_TOLERANCE,
+    )
+    assert table.loc["Benchmark", "Ex-post TRE"] == 0.0
+    assert list(table.columns).index("Ex-post TRE") + 1 == list(table.columns).index("Alpha")
+
     expected = {
         PerfStat.ALPHA_AN: _ANNUALIZATION_FACTOR * alpha,
         PerfStat.BETA: beta,

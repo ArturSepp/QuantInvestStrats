@@ -27,6 +27,7 @@ different objects and need not agree.
 | What active risk do these weights carry? | `RiskModel` | Dated covariance matrices and portfolio/benchmark weights | Risk in the covariance's square-root units |
 | How has realised active-return risk evolved? | `compute_ewma_realised_tracking_error` | Portfolio and benchmark NAVs | Annualised EWMA tracking-error Series |
 | What were whole-sample tracking error and information ratio? | `compute_te_ir_errors` | Periodic return-difference DataFrame | TE and IR Series |
+| What was tracking error on the benchmark regression sample? | `compute_ra_perf_table_with_benchmark` | Asset and benchmark price levels | `PerfStat.EX_POST_TRE` in the benchmark RA table |
 | How do several sets of strategies compare? | `compute_info_ratio_table` | Mapping of labels to return-difference DataFrames | TE and IR DataFrames |
 
 Active-risk analysis follows the benchmark-relative mean/variance setting discussed by
@@ -134,6 +135,11 @@ tracking error.
 `compute_te_ir_errors` omits NaNs column by column. A zero-variance difference has TE zero and
 IR missing; an insufficient sample can make both missing. An irregular input index may trigger
 the annualisation helper's fallback, so construct the intended regular return grid explicitly.
+
+The **Ex-post TRE** column in benchmark risk-adjusted performance tables reports the whole-sample
+measure on the paired regression returns. The table specifies `PerfParams.freq_reg`, which fixes
+the annualisation factor even when observations are missing. Each full-history or recent-history
+table uses its own window. See the [benchmark regression and variance split](benchmark_relative_performance.md#active-return-tracking-error-and-information-ratio).
 
 `compute_ewma_realised_tracking_error` concatenates the NAVs, removes jointly missing rows,
 forward-fills, samples to `freq`, forms the chosen returns, and passes their difference to qis's

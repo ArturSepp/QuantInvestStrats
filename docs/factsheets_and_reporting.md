@@ -133,6 +133,14 @@ in [performance analytics and Sharpe ratios](performance_analytics_and_sharpe.md
 the input price/return convention; inspect the resulting rate data before interpreting an
 excess-return statistic.
 
+The default benchmark risk-adjusted performance tables show **Ex-post TRE** before Alpha. It is
+the annualised sample volatility of portfolio-minus-benchmark returns over the table's full or
+recent window. The benchmark column and paired dates are the ones used to estimate Alpha and
+Beta. `perf_params.freq_reg` sets the sampling and annualisation, while `freq_vol` governs the
+standalone volatility column. See [the benchmark-relative methodology](benchmark_relative_performance.md#active-return-tracking-error-and-information-ratio)
+for the split into beta mismatch and residual variance, and [tracking error and risk](tracking_error_and_risk.md)
+for the separate EWMA and ex-ante estimates.
+
 Portfolio reports inherit their NAV, costs and turnover from `PortfolioData`. A reporting
 frequency changes how those records are summarised, not the underlying rebalancing schedule.
 Between rebalancings, qis holds units and weights drift with prices.

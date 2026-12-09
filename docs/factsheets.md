@@ -65,6 +65,11 @@ The generator's `strategy_idx` and `benchmark_idx` keywords select other positio
 Store the reference price panel on `MultiPortfolioData` for market regimes and beta
 calculations. This reference series is distinct from the portfolio used for active comparison.
 
+The default benchmark risk-adjusted performance tables show **Ex-post TRE** before Alpha. Read it
+as the annualised volatility of the difference from the benchmark named in that table. It uses
+the table's regression sample and window. A benchmark compared with itself has 0% TRE when at
+least two returns are available. See [the calculation and worked example](benchmark_relative_performance.md#active-return-tracking-error-and-information-ratio).
+
 Single-strategy reports end with **Drawdown analysis**. It shows the strategy’s own
 loss episodes and its returns across the selected benchmark’s peak, trough and recovery
 dates. Pass `add_drawdown_analysis_sheet=False` to omit it. [Worked example and window options](drawdowns.md#strategy-returns-during-benchmark-drawdowns).

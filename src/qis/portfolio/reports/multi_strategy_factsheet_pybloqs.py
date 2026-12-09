@@ -17,6 +17,7 @@ from typing import Tuple, Optional
 # qis
 import qis as qis
 from qis import TimePeriod, PerfParams, PerfStat, BenchmarkReturnsQuantilesRegime
+from qis.plots.utils import calc_table_height, compute_heatmap_colors
 from qis.portfolio.multi_portfolio_data import MultiPortfolioData
 from qis.portfolio.reports.config import (
     DEFAULT_RECENT_RA_PERF_TABLE_START_DATE,
@@ -25,6 +26,7 @@ from qis.portfolio.reports.config import (
     KWARGS_SUPTITLE,
     KWARGS_TEXT,
     KWARGS_TITLE,
+    PERF_COLUMNS,
     PERF_PARAMS,
     _get_recent_ra_perf_table_time_period,
     regime_classifier,
@@ -73,6 +75,7 @@ def generate_multi_portfolio_factsheet_with_pybloqs(
                        markersize=1,
                        framealpha=0.75)
     kwargs = qis.update_kwargs(kwargs, plot_kwargs)
+    kwargs.setdefault('perf_columns', PERF_COLUMNS)
 
     # start building blocks
     blocks = [p.Paragraph(f"{backtest_name}", **KWARGS_SUPTITLE)]
@@ -106,13 +109,16 @@ def generate_multi_portfolio_factsheet_with_pybloqs(
         b_ra_perf_table = p.Block([p.Paragraph(f"Risk-adjusted Performance table for {key}", **KWARGS_TITLE),
                                     p.Block(table,
                                             formatters=[
-                                                tf.FmtPercent(n_decimals=2, columns=[PerfStat.TOTAL_RETURN.to_str(),
-                                                                                     PerfStat.PA_RETURN.to_str(),
-                                                                                     PerfStat.VOL.to_str(),
-                                                                                     PerfStat.MAX_DD.to_str(),
-                                                                                     PerfStat.ALPHA_AN.to_str(),
-                                                                                     PerfStat.R2.to_str()
-                                                                                     ], apply_to_header_and_index=False),
+                                                tf.FmtPercent(
+                                                    n_decimals=2,
+                                                    columns=[stat.to_str() for stat in (
+                                                        PerfStat.TOTAL_RETURN, PerfStat.PA_RETURN,
+                                                        PerfStat.VOL, PerfStat.MAX_DD,
+                                                        PerfStat.EX_POST_TRE, PerfStat.ALPHA_AN,
+                                                        PerfStat.R2,
+                                                    )],
+                                                    apply_to_header_and_index=False,
+                                                ),
                                                 fmt_highlight_base,
                                                 fmt_highlight_index,
                                                 tf.FmtReplaceNaN(value=''),
@@ -135,11 +141,13 @@ def generate_multi_portfolio_factsheet_with_pybloqs(
 
     # 2. performance bars
     perf_columns = [PerfStat.SHARPE_EXCESS, PerfStat.MAX_DD, PerfStat.BETA]
-    fig_size = qis.get_df_table_size(df=ra_perf_table)
-    fig_perf_bar, axs = plt.subplots(1, len(perf_columns), figsize=(12, 1.2*fig_size[1]), constrained_layout=True)
+    fig_height = max(1.0, 1.2 * calc_table_height(num_rows=len(ra_perf_table)))
+    fig_perf_bar, axs = plt.subplots(
+        1, len(perf_columns), figsize=(12, fig_height), constrained_layout=True,
+    )
     for idx, perf_column in enumerate(perf_columns):
         df = ra_perf_table[perf_column.to_str()].to_frame()
-        colors = qis.compute_heatmap_colors(a=df.to_numpy())
+        colors = compute_heatmap_colors(a=df.to_numpy())
         qis.plot_vbars(df=df,
                        var_format=perf_column.to_format(**kwargs),
                        title=perf_column.to_str(**kwargs),
@@ -155,9 +163,10 @@ def generate_multi_portfolio_factsheet_with_pybloqs(
     blocks.append(b_fig_perf_bar)
 
     # 3. regime conditional
-    fig_size = qis.get_df_table_size(df=ra_perf_table)
-    fig_perf_regime, axs = plt.subplots(1, len(multi_portfolio_data.benchmark_prices.columns),
-                                        figsize=(12, 1.2*fig_size[1]), constrained_layout=True)
+    fig_perf_regime, axs = plt.subplots(
+        1, len(multi_portfolio_data.benchmark_prices.columns),
+        figsize=(12, fig_height), constrained_layout=True,
+    )
     if len(multi_portfolio_data.benchmark_prices.columns) == 1:
         axs = [axs]
     for idx, benchmark in enumerate(multi_portfolio_data.benchmark_prices.columns):

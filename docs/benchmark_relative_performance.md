@@ -32,7 +32,7 @@ sub-questions, and their numbers need not agree.
 
 | Question | qis entry point | Output |
 |---|---|---|
-| Full-sample alpha, beta, $R^2$ and alpha p-value against a benchmark | `qis.compute_ra_perf_table_with_benchmark` | `PerfStat.ALPHA`, `ALPHA_AN`, `BETA`, `R2`, `ALPHA_PVALUE` columns |
+| Full-sample tracking error, alpha, beta, $R^2$ and alpha p-value against a benchmark | `qis.compute_ra_perf_table_with_benchmark` | `PerfStat.EX_POST_TRE`, `ALPHA`, `ALPHA_AN`, `BETA`, `R2`, `ALPHA_PVALUE` columns |
 | Whole-sample tracking error and information ratio of active returns | `qis.compute_te_ir_errors`, `qis.compute_info_ratio_table` | TE and IR per column |
 | Time-varying one-factor beta and alpha of return series | `qis.compute_ewm_beta_alpha_forecast` | EWMA beta, alpha, one-step-ahead prediction and $R^2$ frames |
 | Holdings-based portfolio beta to one or several benchmarks | `qis.compute_portfolio_ewm_benchmark_betas`, `PortfolioData.compute_portfolio_benchmark_betas` | Portfolio beta per benchmark and date |
@@ -67,7 +67,7 @@ the whole-sample estimators and links to that chapter for the rest.
 |---|---|
 | Return basis | Table regression: simple returns (`is_log_returns=False`), in excess of cash on both sides when `PerfParams.rates_data` is set. EWMA betas: log returns. Contribution-table attribution: simple returns. Factsheet rolling alpha: log-return residuals, no cash subtraction |
 | Sampling grid | `PerfParams.freq_reg`, default `QE`; with `perf_params=None` the grid is inferred from the price index. EWMA betas and attribution: `freq_beta`, default the input grid for the `qis.*` functions and `'B'` for the `PortfolioData` methods |
-| Annualisation | `ALPHA_AN` is $\mathrm{af}\,\hat\alpha$ with $\mathrm{af}$ of `freq_reg`; factsheet alpha is $\mathrm{af}$ times an EWMA residual on `freq_beta`; TE is $\sqrt{\mathrm{af}}\,s(x)$ and IR is $\sqrt{\mathrm{af}}\,\bar x/s(x)$ with $\mathrm{af}$ inferred from the return index; beta and $R^2$ are not annualised |
+| Annualisation | `ALPHA_AN` is $\mathrm{af}\,\hat\alpha$ and `EX_POST_TRE` is $\sqrt{\mathrm{af}}\,s(x)$ with $\mathrm{af}$ from `freq_reg`. Standalone TE and IR infer $\mathrm{af}$ from the input index. Factsheet rolling alpha uses the factor for `freq_beta`. Beta and $R^2$ are unscaled. |
 | Mean adjustment | OLS with an intercept and a centred $R^2$; TE demeaned with `ddof=1`; EWMA betas demeaned by an EWMA mean (`MeanAdjType.EWMA`) |
 | Timing | Table statistics and TE/IR are full-sample and descriptive. Attribution applies the beta known at $t-1$ to the return over $(t-1,t]$ |
 | Output units | Alpha as a decimal return per `freq_reg` period (`ALPHA`) and per year (`ALPHA_AN`); beta, IR dimensionless; $R^2$ in $[0,1]$; TE annualised decimal |
@@ -295,9 +295,10 @@ shrinks $s_\varepsilon$.
 
 The benchmark is regressed on itself: $\hat\alpha=0$ up to rounding, $\hat\beta=1$, $R^2=1$, and
 the residuals vanish, so the $t$-statistic is undefined. qis sets the benchmark's
-`ALPHA_PVALUE` to 1.0, unless the self-regression is itself undefined (a benchmark whose returns
-do not vary), when the whole row is missing; with `drop_benchmark=True` the row is removed
-instead.
+`ALPHA_PVALUE` to 1.0 for a defined self-regression. If benchmark returns are constant, the
+regression statistics are missing. `EX_POST_TRE` is zero against the same benchmark when at
+least two returns are available, even if the regression is undefined. `drop_benchmark=True`
+removes the benchmark row.
 
 Other degenerate cases:
 
@@ -326,6 +327,14 @@ $\tilde r_{p,t}-\tilde r_{b,t}=x_t$. `qis.compute_te_ir_errors` implements these
 with NaNs omitted per column; `qis.compute_info_ratio_table` applies it to a dictionary of
 panels. [Tracking error and benchmark-relative risk](tracking_error_and_risk.md) covers the
 EWMA realised and ex-ante versions.
+
+The benchmark-relative performance table reports this whole-sample measure as `EX_POST_TRE`,
+displayed as **Ex-post TRE** before Alpha in the default benchmark factsheet tables. It uses the
+sample standard deviation (`ddof=1`) on the same paired returns as the regression, with simple
+returns by default and log returns when `is_log_returns=True`. The annualisation factor comes
+from `PerfParams.freq_reg` even when the paired sample has gaps. If `rates_data` is supplied,
+the common cash return cancels on dates with a known rate. Dates without a known rate are
+excluded from both calculations. With fewer than two paired returns the value is missing.
 
 Grinold and Kahn (2000) define the information ratio on *residual* return, annualised alpha over
 annualised residual risk. qis does not report that residual ratio as a table column; the IR of
@@ -357,12 +366,22 @@ $$
 s(x)^{2}=(\hat\beta-1)^{2}\,s(r_b)^{2}+\frac{1}{T-1}\sum_t\hat\varepsilon_t^{2} .
 $$
 
+Writing the residual variance in terms of $R^2$ gives the annualised form on the same sample:
+
+$$
+\mathrm{TE}^{2}=\mathrm{af}\left[(\hat\beta-1)^{2}\,s(r_b)^{2}
++(1-R^2)\,s(r_p)^{2}\right] .
+$$
+
 **Proof.** $x_t=\hat\alpha+(\hat\beta-1)r_{b,t}+\hat\varepsilon_t$ holds for every $t$. With an
 intercept the residuals sum to zero, which gives the mean. The residuals are also orthogonal to
-the centred regressor, so the cross term vanishes in the centred sum of squares. $\square$
+the centred regressor, so the cross term vanishes in the centred sum of squares. The centred
+definition of $R^2$ gives $\sum_t\hat\varepsilon_t^2=(T-1)s(r_p)^2(1-R^2)$. $\square$
 
 When $\beta\neq1$, the mean active return mixes alpha with a beta bet $(\hat\beta-1)\bar r_b$, and
-tracking error mixes a beta-mismatch term with residual risk. A portfolio with $\beta=0.8$ can
+tracking error combines beta mismatch and residual risk. Even a perfect fit can have sizeable
+tracking error if beta differs from one. The intercept shifts the mean active return and drops
+out of its sample variance. A portfolio with $\beta=0.8$ can
 have a negative IR in a strongly rising market despite a positive alpha, so IR and Jensen's alpha
 can have opposite signs. Report both, together with beta.
 
@@ -665,6 +684,9 @@ benchmark that returned only 0.10% per month in this sample.
 ```python
 active = pd.DataFrame({'Portfolio': r_p - r_b}, index=dates[1:])
 te, ir = qis.compute_te_ir_errors(return_diffs=active)
+tre_column = qis.PerfStat.EX_POST_TRE.to_str()
+assert np.isclose(row[tre_column], te.iloc[0], rtol=1e-12)
+assert table.loc['Benchmark', tre_column] == 0.0
 s_p, s_b = r_p.std(ddof=1), r_b.std(ddof=1)
 
 # TE from volatilities and correlation, not from their difference
@@ -678,6 +700,11 @@ assert abs(te.iloc[0] - 0.0363) < 5e-5 and abs(ir.iloc[0] - 0.21) < 5e-3
 mismatch = np.sqrt(12.0) * abs(coef[1] - 1.0) * s_b
 residual = np.sqrt(12.0 * (resid @ resid) / (T - 1))
 assert np.isclose(te.iloc[0] ** 2, mismatch ** 2 + residual ** 2, rtol=1e-12)
+assert np.isclose(
+    row[tre_column] ** 2,
+    12.0 * ((row[BETA] - 1.0) ** 2 * s_b ** 2 + (1.0 - row[R2]) * s_p ** 2),
+    rtol=1e-12,
+)
 assert abs(mismatch - 0.0311) < 5e-5 and abs(residual - 0.0187) < 5e-5
 x = r_p - r_b
 assert np.isclose(x.mean(), coef[0] + (coef[1] - 1.0) * r_b.mean(), rtol=1e-12)

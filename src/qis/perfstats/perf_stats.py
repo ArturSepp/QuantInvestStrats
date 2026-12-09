@@ -89,6 +89,7 @@ LN_BENCHMARK_TABLE_COLUMNS = (PerfStat.START_DATE,
                               PerfStat.MAX_DD_VOL,
                               PerfStat.SKEWNESS,
                               PerfStat.KURTOSIS,
+                              PerfStat.EX_POST_TRE,
                               PerfStat.ALPHA,
                               PerfStat.BETA,
                               PerfStat.R2)
@@ -102,6 +103,7 @@ LN_BENCHMARK_TABLE_COLUMNS_SHORT = (PerfStat.TOTAL_RETURN,
                                     PerfStat.MAX_DD,
                                     PerfStat.MAX_DD_VOL,
                                     PerfStat.SKEWNESS,
+                                    PerfStat.EX_POST_TRE,
                                     PerfStat.ALPHA,
                                     PerfStat.BETA,
                                     PerfStat.R2)
@@ -139,6 +141,7 @@ BENCHMARK_TABLE_COLUMNS = (PerfStat.PA_RETURN,
                            PerfStat.SHARPE_RF0,
                            PerfStat.MAX_DD,
                            PerfStat.SKEWNESS,
+                           PerfStat.EX_POST_TRE,
                            PerfStat.ALPHA_AN,
                            PerfStat.BETA,
                            PerfStat.R2,
@@ -151,6 +154,7 @@ BENCHMARK_TABLE_COLUMNS2 = (PerfStat.TOTAL_RETURN,
                             PerfStat.MAX_DD,
                             PerfStat.MAX_DD_VOL,
                             PerfStat.SKEWNESS,
+                            PerfStat.EX_POST_TRE,
                             PerfStat.ALPHA_AN,
                             PerfStat.BETA,
                             PerfStat.R2)
@@ -697,8 +701,8 @@ def compute_ra_perf_table_with_benchmark(prices: pd.DataFrame,
                                          ) -> pd.DataFrame:
     """Compute the risk-adjusted performance table augmented with alpha/beta to a benchmark.
 
-    Extends ``compute_ra_perf_table`` by regressing each asset's returns on the benchmark
-    and appending alpha (raw and annualised), beta, R² and the p-value of alpha.
+    Extends ``compute_ra_perf_table`` with whole-sample tracking error and a regression
+    of each asset's returns on the benchmark.
 
     Args:
         prices: DataFrame of asset price levels.
@@ -718,14 +722,18 @@ def compute_ra_perf_table_with_benchmark(prices: pd.DataFrame,
         **kwargs: Reserved for forward compatibility; currently unused.
 
     Returns:
-        DataFrame indexed by asset with all base RA metrics plus ALPHA, ALPHA_AN,
-        BETA, R2 and ALPHA_PVALUE columns. Each regression uses only the asset and benchmark's
-        joint sampled observed support; another column's later dates do not extend that sample.
+        DataFrame indexed by asset with all base RA metrics plus EX_POST_TRE, ALPHA, ALPHA_AN,
+        BETA, R2 and ALPHA_PVALUE. TRE is the sample standard deviation of active returns
+        annualised from ``freq_reg``, with at least two paired observations. TRE and regression
+        use the asset and benchmark's joint sampled support.
 
     Raises:
         ValueError: If the benchmark source has no non-empty string label, the selected label is
             duplicated in prices, or no usable benchmark source is available.
     """
+    # Import at call time because the portfolio package also imports perfstats.
+    from qis.portfolio.risk.ex_post_tracking_error import _compute_te_ir_errors
+
     # Resolve the three input modes (name only / price only / both) into a
     # consistent (prices_with_benchmark, benchmark_name) pair.
     prices, benchmark = resolve_benchmark_source(prices=prices,
@@ -763,6 +771,12 @@ def compute_ra_perf_table_with_benchmark(prices: pd.DataFrame,
                                                                                                           y=joint_data.iloc[:, 1])
 
     alpha_an_factor = get_annualization_factor(freq=perf_params.freq_reg)
+    finite_returns = returns.where(np.isfinite(returns))
+    active_returns = finite_returns.sub(finite_returns[benchmark], axis='index')
+    # Omit undersized columns from the reduction and align them back as missing in the table.
+    active_returns = active_returns.loc[:, active_returns.count().ge(2)]
+    te, _ = _compute_te_ir_errors(active_returns, annualisation_factor=alpha_an_factor)
+    ra_perf_table[PerfStat.EX_POST_TRE.to_str()] = te
     ra_perf_table[PerfStat.ALPHA.to_str()] = pd.Series(alphas)
     ra_perf_table[PerfStat.ALPHA_AN.to_str()] = alpha_an_factor * pd.Series(alphas)
     ra_perf_table[PerfStat.BETA.to_str()] = pd.Series(betas)

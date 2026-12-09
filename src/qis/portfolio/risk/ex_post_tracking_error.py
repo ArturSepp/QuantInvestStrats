@@ -105,7 +105,14 @@ def compute_te_ir_errors(return_diffs: pd.DataFrame) -> Tuple[pd.Series, pd.Seri
         the columns of return_diffs and annualised using the sample standard deviation (ddof=1).
         Zero sample spread gives TE zero and IR NaN; undersized per-column samples give NaNs.
     """
-    vol_dt = np.sqrt(infer_annualisation_factor_from_df(return_diffs))
+    return _compute_te_ir_errors(return_diffs, infer_annualisation_factor_from_df(return_diffs))
+
+
+def _compute_te_ir_errors(
+    return_diffs: pd.DataFrame, annualisation_factor: float,
+) -> Tuple[pd.Series, pd.Series]:
+    """Compute whole-sample TE and IR with an explicit number of periods per year."""
+    vol_dt = np.sqrt(annualisation_factor)
     values = return_diffs.to_numpy()
     # Nullable columns expose pd.NA in object arrays, which NumPy's NaN mask cannot evaluate.
     # Normalize real-numeric panels only; retain ordinary array precision and do not turn

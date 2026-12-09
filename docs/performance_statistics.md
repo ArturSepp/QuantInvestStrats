@@ -30,8 +30,8 @@ Four functions produce the columns:
 2. `qis.compute_desc_table` and `qis.compute_desc_freq_table` describe any panel: mean, standard
    deviation, t-statistic, quantiles, share of positive values, last value and its rank, and a
    normality test.
-3. `qis.compute_ra_perf_table_with_benchmark` adds the regression columns: alpha, annualised
-   alpha, beta, $R^2$ and the p-value of alpha.
+3. `qis.compute_ra_perf_table_with_benchmark` adds annualised ex-post tracking error and the
+   regression columns for alpha, annualised alpha, beta, $R^2$ and the p-value of alpha.
 4. The regime classifiers, through `qis.compute_bnb_regimes_pa_perf_table`, add the bear, normal
    and bull columns.
 
@@ -53,8 +53,8 @@ regime columns in [Regime-conditional performance](regime_conditional_performanc
 | Convention | This article |
 |---|---|
 | Return basis | Simple returns for total, per-annum, arithmetic and extreme-return columns; `PerfParams.return_type` returns (log by default) for `VOL`, `DOWNSIDE_VOL`, `AVG_LOG_RETURN`, `SKEWNESS` and `KURTOSIS`; returns in excess of `rates_data` for every excess column |
-| Sampling grid | Native observations for visible return columns; `freq_vol` for volatility, the Sharpe and Sortino numerators and the arithmetic family; `freq_drawdown`, followed by each asset's final observation, for drawdowns, `WORST` and `BEST`; `freq_skewness` for moments; `freq_reg` for regressions |
-| Annualisation | $\mathrm{af}$ inferred from the sampled `freq_vol` index: $\sqrt{\mathrm{af}}$ for volatilities, $\mathrm{af}$ for arithmetic means; 365.25-day years for per-annum returns; moments, drawdowns and extreme returns are not annualised |
+| Sampling grid | Native observations for visible return columns. `freq_vol` for volatility, the Sharpe and Sortino numerators and the arithmetic family. `freq_drawdown`, followed by each asset's final observation, for drawdowns, `WORST` and `BEST`. `freq_skewness` for moments. `freq_reg` for benchmark regressions and `EX_POST_TRE`. |
+| Annualisation | $\mathrm{af}$ inferred from the sampled `freq_vol` index for volatility and arithmetic means. $\mathrm{af}_{\mathrm{reg}}$ comes from `freq_reg` for `ALPHA_AN` and `EX_POST_TRE`. Per-annum returns use 365.25-day years. Moments, drawdowns and extreme returns are unscaled. |
 | Mean adjustment | `VOL`: sample mean removed, `ddof=1`; `DOWNSIDE_VOL`: mean of the negative returns removed, `ddof=1`; table moments: bias-corrected $G_1$, $G_2$; descriptive-table and rolling moments: uncorrected $g_1$, $g_2$ |
 | Timing | Full-sample and descriptive: every column uses the whole history, so none is point in time; cash accrued over $(t-1,t]$ uses the rate known at $t-1$ on the return grid |
 | Output units | Decimal fractions for returns, volatilities and drawdowns; dimensionless ratios, moments and p-values; dates, prices, counts and years where labelled |
@@ -106,7 +106,7 @@ available at earlier dates, so it describes a history and must not be used insid
 | `freq_vol` | `'ME'` | `compute_risk_table`, `compute_ra_perf_table` | `VOL`, `DOWNSIDE_VOL`, `NUM_OBS`, the arithmetic family, the Sharpe and Sortino numerators, and $\mathrm{af}$ |
 | `freq_skewness` | `'ME'` | `compute_risk_table` | `SKEWNESS` and `KURTOSIS` |
 | `freq_drawdown` | `'D'` | `compute_risk_table` | `MAX_DD`, `CURRENT_DD`, `WORST`, `BEST` and the numerator of `MAX_DD_VOL`; the grid ends at each asset's final observation |
-| `freq_reg` | `'QE'` | `compute_ra_perf_table_with_benchmark` | `ALPHA`, `ALPHA_AN`, `BETA`, `R2`, `ALPHA_PVALUE` and $\mathrm{af}_{\mathrm{reg}}$ |
+| `freq_reg` | `'QE'` | `compute_ra_perf_table_with_benchmark` | `EX_POST_TRE`, `ALPHA`, `ALPHA_AN`, `BETA`, `R2`, `ALPHA_PVALUE` and $\mathrm{af}_{\mathrm{reg}}$ |
 | `freq_excess_return` | `'ME'` | No calculation; stored, printed and copied | Nothing: excess returns are formed on the grid of the column that uses them |
 | `return_type` | `ReturnTypes.LOG` | `compute_risk_table` | The basis of $v_k$ and $x_k$: `VOL`, `DOWNSIDE_VOL`, `AVG_LOG_RETURN`, `SKEWNESS`, `KURTOSIS` |
 | `sharpe_convention` | `SharpeConvention.PA` | Regime tables only | `BEAR_SHARPE`, `NORMAL_SHARPE`, `BULL_SHARPE` |
@@ -226,9 +226,11 @@ under the short labels `Skew` and `Kurt` taken from `PerfStat.SKEWNESS` and `Per
 
 The regression is $r_{i,k}=\alpha+\beta\,r_{b,k}+\varepsilon_k$ of asset $i$ on benchmark $b$,
 fitted by ordinary least squares on their joint `freq_reg` support.
+Ex-post tracking error uses the same paired returns, with at least two observations.
 
 | `PerfStat` | Label | Formula | Grid and basis | Units |
 |---|---|---|---|---|
+| `EX_POST_TRE` | `Ex-post TRE` | $\sqrt{\mathrm{af}_{\mathrm{reg}}}\,s(r_i-r_b)$ | Paired `freq_reg` returns, simple by default or log on request | annualised decimal, displayed as a percentage (`ValueType.PERCT`) |
 | `ALPHA` | `Alpha` | $\hat\alpha$ | `freq_reg`, simple or log, excess with `rates_data` | decimal per period |
 | `ALPHA_AN` | `An Alpha` | $\mathrm{af}_{\mathrm{reg}}\,\hat\alpha$ | `freq_reg` | decimal p.a. |
 | `BETA` | `Beta` | $\hat\beta$ | `freq_reg` | dimensionless |
@@ -486,8 +488,10 @@ The benchmark table regresses each asset on the benchmark by ordinary least squa
 excess returns for both sides when `rates_data` is given. `ALPHA` is the periodic intercept of
 Jensen (1968), `ALPHA_AN` multiplies it linearly by $\mathrm{af}_{\mathrm{reg}}$, and
 `ALPHA_PVALUE` is the conventional two-sided p-value of the OLS t-test, which assumes serially
-uncorrelated, homoskedastic residuals. The benchmark's own row has its p-value set to 1. Tracking
-error, information ratio and robust inference are in
+uncorrelated, homoskedastic residuals. The benchmark's own row has its p-value set to 1 when its
+regression is defined. `EX_POST_TRE` annualises the sample standard deviation of the paired return
+differences. A common cash return cancels in that difference, but the dates retained for the
+excess-return regression still determine the sample. See
 [Alpha, beta and benchmark-relative performance](benchmark_relative_performance.md).
 
 The regime columns condition on benchmark regimes. Under the default `SharpeConvention.PA` the
@@ -718,7 +722,7 @@ assert np.isnan(rising_row[[Stat.CALMAR_RATIO.to_str(), Stat.DOWNSIDE_VOL.to_str
 | Risk columns | $\sigma_v$, $\sigma^{-}$, $\mathrm{MDD}$, $G_1$, $G_2$, $\min r^{\mathrm{dd}}_t$, arithmetic family | `qis.compute_risk_table(prices, perf_params=None)` |
 | Downside volatility | $\sqrt{\mathrm{af}}\,s(v\mid v<0)$ | internal `_safe_downside_vol` in `qis/perfstats/perf_stats.py` |
 | Maximum and current drawdown | $\min_t D_t$, last $D_t$ | `qis.compute_max_current_drawdown` |
-| Benchmark columns | $\hat\alpha$, $\mathrm{af}_{\mathrm{reg}}\hat\alpha$, $\hat\beta$, $R^2$, p-value | `qis.compute_ra_perf_table_with_benchmark(prices, benchmark, benchmark_price, perf_params)` |
+| Benchmark columns | Annualised tracking error, $\hat\alpha$, $\mathrm{af}_{\mathrm{reg}}\hat\alpha$, $\hat\beta$, $R^2$, p-value | `qis.compute_ra_perf_table_with_benchmark(prices, benchmark, benchmark_price, perf_params)` |
 | Regime columns | $\bar r_{\mid\omega}$, regime p.a., regime Sharpe | `qis.compute_bnb_regimes_pa_perf_table` |
 | Formatted preset table | Columns of a preset, as strings | `qis.get_ra_perf_columns`, `qis.plot_ra_perf_table`, `qis.plot_ra_perf_table_benchmark` |
 | Descriptive table | $\bar x$, $s(x)$, t-statistic, quantiles, positive share, rank, $K^2$ p-value | `qis.compute_desc_table(df, desc_table_type, annualize_vol, is_add_tstat)` |
@@ -754,22 +758,23 @@ and [regime_classifier.py](https://github.com/ArturSepp/QuantInvestStrats/blob/m
 Reporting functions select columns through preset tuples of `PerfStat` members. The twelve
 exported presets are listed below, in column order. `get_ra_perf_columns` and
 `plot_ra_perf_table` draw from `compute_ra_perf_table` and silently omit a requested column that
-table does not produce, so a preset with regression or regime columns needs the producer named
-in the last column.
+table does not produce. For example, `EX_POST_TRE` in `RA_TABLE_COLUMNS` and `FULL_TABLE_COLUMNS`
+is shown when the preset is used with `plot_ra_perf_table_benchmark`. The benchmark presets
+place it immediately before `ALPHA` or `ALPHA_AN`.
 
 | Preset | Columns | Producer |
 |---|---|---|
 | `STANDARD_TABLE_COLUMNS` | `START_DATE`, `END_DATE`, `PA_RETURN`, `VOL`, `SHARPE_RF0`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS`, `KURTOSIS` | Risk-adjusted table; default of `get_ra_perf_columns` |
-| `RA_TABLE_COLUMNS` | `STANDARD_TABLE_COLUMNS` followed by `WORST`, `BEST` | Risk-adjusted table |
+| `RA_TABLE_COLUMNS` | `STANDARD_TABLE_COLUMNS` followed by `WORST`, `BEST`, `EX_POST_TRE` | Risk-adjusted table with optional benchmark column |
 | `RA_TABLE_COMPACT_COLUMNS` | `PA_RETURN`, `VOL`, `SHARPE_RF0`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS`, `KURTOSIS` | Risk-adjusted table |
 | `COMPACT_TABLE_COLUMNS` | `TOTAL_RETURN`, `PA_RETURN`, `VOL`, `SHARPE_RF0`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS` | Risk-adjusted table |
-| `FULL_TABLE_COLUMNS` | `START_DATE`, `END_DATE`, `NUM_OBS`, `AVG_LOG_RETURN`, `PA_RETURN`, `VOL`, `SHARPE_RF0`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS`, `KURTOSIS`, `WORST`, `BEST` | Risk-adjusted table |
+| `FULL_TABLE_COLUMNS` | `START_DATE`, `END_DATE`, `NUM_OBS`, `AVG_LOG_RETURN`, `PA_RETURN`, `VOL`, `SHARPE_RF0`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS`, `KURTOSIS`, `WORST`, `BEST`, `EX_POST_TRE` | Risk-adjusted table with optional benchmark column |
 | `EXTENDED_TABLE_COLUMNS` | `START_DATE`, `END_DATE`, `START_PRICE`, `END_PRICE`, `TOTAL_RETURN`, `PA_RETURN`, `VOL`, `SHARPE_RF0`, `SHARPE_EXCESS`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS`, `KURTOSIS` | Risk-adjusted table |
 | `LN_TABLE_COLUMNS` | `START_DATE`, `END_DATE`, `TOTAL_RETURN`, `PA_RETURN`, `AN_LOG_RETURN`, `VOL`, `SHARPE_RF0`, `SHARPE_LOG_AN`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS`, `KURTOSIS` | Risk-adjusted table |
-| `LN_BENCHMARK_TABLE_COLUMNS` | `LN_TABLE_COLUMNS` followed by `ALPHA`, `BETA`, `R2` | Benchmark table |
-| `LN_BENCHMARK_TABLE_COLUMNS_SHORT` | `TOTAL_RETURN`, `PA_RETURN`, `AN_LOG_RETURN`, `VOL`, `SHARPE_RF0`, `SHARPE_LOG_AN`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS`, `ALPHA`, `BETA`, `R2` | Benchmark table |
-| `BENCHMARK_TABLE_COLUMNS` | `PA_RETURN`, `VOL`, `SHARPE_RF0`, `MAX_DD`, `SKEWNESS`, `ALPHA_AN`, `BETA`, `R2`, `ALPHA_PVALUE` | Benchmark table; default of `plot_ra_perf_table_benchmark` |
-| `BENCHMARK_TABLE_COLUMNS2` | `TOTAL_RETURN`, `PA_RETURN`, `VOL`, `SHARPE_EXCESS`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS`, `ALPHA_AN`, `BETA`, `R2` | Benchmark table |
+| `LN_BENCHMARK_TABLE_COLUMNS` | `LN_TABLE_COLUMNS` followed by `EX_POST_TRE`, `ALPHA`, `BETA`, `R2` | Benchmark table |
+| `LN_BENCHMARK_TABLE_COLUMNS_SHORT` | `TOTAL_RETURN`, `PA_RETURN`, `AN_LOG_RETURN`, `VOL`, `SHARPE_RF0`, `SHARPE_LOG_AN`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS`, `EX_POST_TRE`, `ALPHA`, `BETA`, `R2` | Benchmark table |
+| `BENCHMARK_TABLE_COLUMNS` | `PA_RETURN`, `VOL`, `SHARPE_RF0`, `MAX_DD`, `SKEWNESS`, `EX_POST_TRE`, `ALPHA_AN`, `BETA`, `R2`, `ALPHA_PVALUE` | Default of `plot_ra_perf_table_benchmark` |
+| `BENCHMARK_TABLE_COLUMNS2` | `TOTAL_RETURN`, `PA_RETURN`, `VOL`, `SHARPE_EXCESS`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS`, `EX_POST_TRE`, `ALPHA_AN`, `BETA`, `R2` | Benchmark table |
 | `SD_PERF_COLUMNS` | `START_DATE`, `END_DATE`, `PA_RETURN`, `VOL`, `SHARPE_RF0`, `BEAR_SHARPE`, `NORMAL_SHARPE`, `BULL_SHARPE`, `MAX_DD`, `MAX_DD_VOL`, `SKEWNESS` | Regime table |
 
 Every preset except `BENCHMARK_TABLE_COLUMNS` contains the mixed-grid `MAX_DD_VOL`, and none
@@ -780,14 +785,17 @@ against the exported presets.
 ```python
 presets = [name for name in qis.__all__ if '_COLUMNS' in name]
 assert len(presets) == 12
-assert qis.RA_TABLE_COLUMNS == qis.STANDARD_TABLE_COLUMNS + (Stat.WORST, Stat.BEST)
-assert qis.LN_BENCHMARK_TABLE_COLUMNS == qis.LN_TABLE_COLUMNS + (Stat.ALPHA, Stat.BETA, Stat.R2)
+assert qis.RA_TABLE_COLUMNS == qis.STANDARD_TABLE_COLUMNS + (Stat.WORST, Stat.BEST, Stat.EX_POST_TRE)
+assert qis.FULL_TABLE_COLUMNS[-1] is Stat.EX_POST_TRE
+assert qis.LN_BENCHMARK_TABLE_COLUMNS == qis.LN_TABLE_COLUMNS + (
+    Stat.EX_POST_TRE, Stat.ALPHA, Stat.BETA, Stat.R2,
+)
 assert [name for name in presets if Stat.MAX_DD_VOL not in getattr(qis, name)] == [
     'BENCHMARK_TABLE_COLUMNS']
 absent = (Stat.DOWNSIDE_VOL, Stat.SORTINO_RATIO, Stat.CALMAR_RATIO, Stat.CURRENT_DD,
           Stat.SHARPE_ARITH, Stat.SHARPE_ARITH_EXCESS)
 assert not any(stat in getattr(qis, name) for name in presets for stat in absent)
-assert len(qis.PerfStat) == 61
+assert len(qis.PerfStat) == 62
 
 custom = (Stat.PA_EXCESS_RETURN, Stat.VOL, Stat.DOWNSIDE_VOL, Stat.SORTINO_RATIO,
           Stat.MAX_DD, Stat.CALMAR_RATIO)

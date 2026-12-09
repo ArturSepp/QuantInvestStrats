@@ -188,6 +188,7 @@ class PerfStat(ColVar, Enum):
     RANK = ColVar(name='Rank', short_n='Rank', value_type=ValueType.PERCT)
 
     # linear ml
+    EX_POST_TRE = ColVar(name='Ex-post TRE', short_n='Ex-post\nTRE', value_type=ValueType.PERCT)
     ALPHA = ColVar(name='Alpha', short_n='Alpha', value_type=ValueType.PERCT)
     ALPHA_AN = ColVar(name='An Alpha', short_n='An\nAlpha', value_type=ValueType.PERCT)
     BETA = ColVar(name='Beta', short_n='Beta', value_type=ValueType.FLOAT2)
@@ -215,7 +216,8 @@ FULL_TABLE_COLUMNS = (PerfStat.START_DATE,
                       PerfStat.SKEWNESS,
                       PerfStat.KURTOSIS,
                       PerfStat.WORST,
-                      PerfStat.BEST)
+                      PerfStat.BEST,
+                      PerfStat.EX_POST_TRE)
 
 
 RA_TABLE_COLUMNS = (PerfStat.START_DATE,
@@ -228,7 +230,8 @@ RA_TABLE_COLUMNS = (PerfStat.START_DATE,
                     PerfStat.SKEWNESS,
                     PerfStat.KURTOSIS,
                     PerfStat.WORST,
-                    PerfStat.BEST)
+                    PerfStat.BEST,
+                    PerfStat.EX_POST_TRE)
 
 
 SD_PERF_COLUMNS = (PerfStat.START_DATE,
