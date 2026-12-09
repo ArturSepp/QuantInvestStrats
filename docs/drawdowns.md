@@ -79,8 +79,11 @@ the same total return but a different maximum drawdown.
 | $n$, $\Delta$ | Number of monitoring steps and step length $\Delta=\tau/n$ | $\Delta$ in years |
 | $\kappa$, $\zeta$ | Discrete-monitoring constant of Brownian extrema, about 0.5826; Riemann zeta function | Dimensionless |
 
-Inputs are a `pandas.Series` or `pandas.DataFrame` of positive levels with a sorted
-`DatetimeIndex`; the episode table accepts a Series only. Use a total-return index or NAV: a
+Inputs are a `pandas.Series` or `pandas.DataFrame` of positive levels with a unique
+`DatetimeIndex` and no missing date labels. The episode table takes a Series. The four drawdown
+helpers evaluate these levels chronologically regardless of row order. The running drawdown
+keeps the input row order, the current drawdown uses the latest date, and the time-under-water
+series follows its chronological sampling grid. Use a total-return index or NAV: a
 price index that omits distributions overstates both the depth and the duration of drawdowns.
 The drawdown of an excess-return NAV differs from the drawdown of the total-return NAV, since
 the running peak is taken on a different path. Leading missing values stay missing; interior and
@@ -498,6 +501,7 @@ np.testing.assert_allclose(drawdown.to_numpy(), levels / np.maximum.accumulate(l
 
 max_dd, current_dd = qis.compute_max_current_drawdown(prices=price)
 np.testing.assert_allclose([max_dd, current_dd], [-0.25, -0.15], atol=1e-12)
+np.testing.assert_allclose(qis.compute_max_current_drawdown(price.iloc[::-1]), [max_dd, current_dd])
 pairwise = min(levels[t] / levels[s] - 1.0 for t in range(12) for s in range(t + 1))
 np.testing.assert_allclose(pairwise, max_dd, atol=1e-12)
 

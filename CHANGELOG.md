@@ -7,6 +7,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- Drawdown paths, maximum and current drawdown, drawdown episodes, and time under water now
+  use chronological order for uniquely dated price histories, even when rows arrive shuffled.
+
 ## [6.3.4] - 2026-12-06
 
 This PyPI release includes the signal portfolio return labels and direct guide links from 6.3.3.

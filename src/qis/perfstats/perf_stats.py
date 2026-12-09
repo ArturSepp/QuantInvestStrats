@@ -841,6 +841,17 @@ def compute_desc_freq_table(df: pd.DataFrame,
 # DRAWDOWN COMPUTATIONS
 # =============================================================================
 
+def _compute_rolling_drawdowns_in_time_order(
+    prices: Union[pd.DataFrame, pd.Series], min_periods: int = 1,
+) -> Union[pd.DataFrame, pd.Series]:
+    """Calculate the native-grid path with valid dated prices in time order."""
+    if not isinstance(prices, (pd.Series, pd.DataFrame)):
+        raise ValueError(f"unsuported type {type(prices)}")
+    prices = ret._chronological_prices(prices)
+    peak = prices.expanding(min_periods=min_periods).max()
+    return (prices.divide(peak) - 1.0).ffill()
+
+
 def compute_rolling_drawdowns(prices: Union[pd.DataFrame, pd.Series],
                               min_periods: int = 1
                               ) -> Union[pd.DataFrame, pd.Series]:
@@ -849,7 +860,8 @@ def compute_rolling_drawdowns(prices: Union[pd.DataFrame, pd.Series],
     Drawdown at time t is defined as price_t / max(price_0..t) - 1, always ≤ 0.
 
     Args:
-        prices: Price level Series or DataFrame.
+        prices: Price level Series or DataFrame. Unique, non-missing datetime labels are
+            evaluated chronologically.
         min_periods: Minimum observations required by the expanding peak. The default
             of 1 means the peak starts from the first valid price; for daily series
             with leading NaNs after reindexing, this means the first valid value
@@ -857,16 +869,14 @@ def compute_rolling_drawdowns(prices: Union[pd.DataFrame, pd.Series],
             drawdown to remain NaN until a longer warm-up window has elapsed.
 
     Returns:
-        Drawdown Series or DataFrame matching the input shape, with values in (-1, 0].
+        Drawdown Series or DataFrame matching the input shape and row order, with values
+        in (-1, 0].
 
     Raises:
         ValueError: If ``prices`` is neither Series nor DataFrame.
     """
-    if not isinstance(prices, pd.Series) and not isinstance(prices, pd.DataFrame):
-        raise ValueError(f"unsuported type {type(prices)}")
-    peak = prices.expanding(min_periods=min_periods).max()
-    drawdown = (prices.divide(peak)-1.0).ffill()  # ffill nans
-    return drawdown
+    drawdown = _compute_rolling_drawdowns_in_time_order(prices, min_periods)
+    return drawdown if drawdown.index.equals(prices.index) else drawdown.reindex(prices.index)
 
 
 def compute_rolling_drawdown_time_under_water(prices: Union[pd.DataFrame, pd.Series],
@@ -881,14 +891,15 @@ def compute_rolling_drawdown_time_under_water(prices: Union[pd.DataFrame, pd.Ser
     fall counts from Sunday, the last forward-filled day at the peak.
 
     Args:
-        prices: Price level Series or DataFrame.
+        prices: Price level Series or DataFrame. Unique, non-missing datetime labels are
+            ordered chronologically before rebasing.
         sampling_freq: 'D' for calendar days, 'B' for business days. Calendar days
             are recommended for most reporting use cases as they reflect investor
             wall-clock recovery time.
 
     Returns:
         Tuple of (drawdown, time_under_water) of the input type (Series or DataFrame) and
-        columns, both on the rebased ``sampling_freq`` grid, not the input index: a
+        columns, both on the chronological ``sampling_freq`` grid. A
         business-day input returns more rows on 'D'. Leading missing levels count as zero time
         under water.
 
@@ -897,7 +908,7 @@ def compute_rolling_drawdown_time_under_water(prices: Union[pd.DataFrame, pd.Ser
     """
     if not isinstance(prices, pd.Series) and not isinstance(prices, pd.DataFrame):
         raise ValueError(f"unsuported type {type(prices)}")
-    prices = prices.asfreq(freq=sampling_freq, method='ffill').ffill()
+    prices = ret._chronological_prices(prices).asfreq(freq=sampling_freq, method='ffill').ffill()
     # find expanding peak
     peak = prices.expanding(min_periods=1).max()
     drawdown = (prices.divide(peak)-1.0).ffill()  # ffill nans
@@ -922,15 +933,16 @@ def compute_max_current_drawdown(prices: Union[pd.DataFrame, pd.Series]
     """Compute the realised maximum drawdown and the current drawdown.
 
     Args:
-        prices: Price level Series or DataFrame. Ordinary and nullable floating missing values
-            follow the same drawdown semantics.
+        prices: Price level Series or DataFrame. With unique, non-missing datetime labels,
+            current drawdown refers to the latest date. Ordinary and nullable floating
+            missing values follow the same drawdown semantics.
 
     Returns:
         Tuple of (max_drawdowns, current_drawdowns). For a DataFrame input, both
         elements are 1-D floating ndarrays indexed by column. For a Series input,
         both elements are scalar floats.
     """
-    max_dd_data = compute_rolling_drawdowns(prices=prices)
+    max_dd_data = _compute_rolling_drawdowns_in_time_order(prices)
     # Normalize pd.NA before NumPy reduction while retaining warning-free all-NaN semantics.
     max_dd_values = max_dd_data.to_numpy(dtype=float, na_value=np.nan)
     if isinstance(prices, pd.DataFrame):
@@ -1004,7 +1016,8 @@ def compute_drawdowns_stats_table(price: pd.Series,
     day.
 
     Args:
-        price: Price level Series.
+        price: Price level Series. Unique, non-missing datetime labels are ordered
+            chronologically before detecting episodes or rebasing to ``freq``.
         max_num: Maximum number of drawdown episodes to return (worst N).
         freq: Frequency to rebase to before block detection. Any non-None frequency gives
             durations in calendar days between grid dates (``freq='B'`` also gives calendar
@@ -1018,7 +1031,7 @@ def compute_drawdowns_stats_table(price: pd.Series,
     """
     columns = ['start', 'trough', 'end', 'max_dd', 'days_dd', 'days_to_trough',
                'days_recovery', 'peak', 'bottom', 'recovery', 'is_recovered']
-    sampled_price = price.copy(deep=True)
+    sampled_price = ret._chronological_prices(price)
     if freq is not None:
         sampled_price = sampled_price.asfreq(freq, method='ffill')
     sampled_price = sampled_price.ffill()
