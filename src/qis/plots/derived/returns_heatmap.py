@@ -8,8 +8,9 @@ many-asset forms put assets on one axis and periods on the other, and which way 
 leaves it False. The latter gives the total return over each window of a ``TimePeriod`` dict, and
 ``plot_sorted_periodic_returns`` ranks assets within each period, one colour held per name.
 
-Cells are simple period returns from ``to_returns``; the trailing column named by ``ytd_name``
-is the return over the whole row period, which compounds the cells rather than summing them.
+Cells are simple period returns from ``to_returns``. The trailing column named by ``ytd_name``
+uses the prices at the row boundaries. When a period return is missing, compounding the
+visible returns can give a different result.
 The colour scale and cell drawing are ``qis/plots/heatmap.py``; the statistics table, with its
 Sharpe and drawdown columns, is ``qis/plots/derived/perf_table.py``.
 """
@@ -35,12 +36,26 @@ def compute_periodic_returns_by_row_table(prices: pd.Series,
                                           column_period: str = 'ME'
                                           ) -> pd.DataFrame:
 
-    periodic_prices_by_row_period = da.split_df_by_freq(df=prices.to_frame(), freq=heatmap_freq)
+    calendar_year = heatmap_freq == pd.offsets.YearEnd()
+    if calendar_year and column_period in ('ME', 'QE'):
+        # A return displayed in January can start in the preceding year.
+        periodic = ret.to_returns(prices.to_frame(), freq=column_period, include_start_date=True,
+                                  include_end_date=True, drop_first=True)
+        rows = (row for _, row in periodic.groupby(periodic.index.year))
+    else:
+        windows = da.split_df_by_freq(df=prices.to_frame(), freq=heatmap_freq)
+        rows = (ret.to_returns(window, freq=column_period, include_start_date=True,
+                               include_end_date=True, drop_first=True)
+                for window in windows.values())
     returns_table = None
-    for key, prices in periodic_prices_by_row_period.items(): # fill table
-        returns = ret.to_returns(prices=prices, freq=column_period, include_start_date=True, include_end_date=True, drop_first=True)
+    for returns in rows:
         if column_period in ['ME', 'QE']:
-            year_returns_by_period = pd.DataFrame(data=np.column_stack(returns.to_numpy()), columns=[returns.index.month], index=[returns.index[-1]])
+            months = returns.index.month
+            if calendar_year and column_period == 'QE':
+                # File a partial quarter under the same month as a completed quarter.
+                months = 3 * returns.index.quarter
+            year_returns_by_period = pd.DataFrame(data=returns.to_numpy().T,
+                                                  columns=[months], index=[returns.index[-1]])
         elif 'W' in column_period:  # Weeklies
             year_returns_by_period = pd.DataFrame(data=np.column_stack(returns.to_numpy()), columns=[returns.index.week], index=[returns.index[-1]])
         else:

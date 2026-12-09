@@ -5,8 +5,47 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import pytest
 
 import qis.plots.derived.returns_heatmap as rhe
+
+
+@pytest.mark.parametrize("last_close", ["2023-12-29", "2023-12-12", "2023-04-02", "2023-12-31"])
+@pytest.mark.parametrize(("freq", "opening", "partial"), [("ME", "Jan", "Apr"), ("QE", "Q1", "Q2")])
+def test_calendar_returns_keep_the_move_across_year_end(last_close, freq, opening, partial):
+    """An unobserved year-end follows the native carry-forward rule, even after a long gap."""
+    dates = pd.to_datetime(["2023-02-15", last_close, "2024-01-02", "2024-01-31",
+                            "2024-03-28", "2024-04-10"])
+    prices = pd.Series([80., 100., 110., 120., 120., 108.], index=dates)
+    table = rhe.compute_periodic_returns_table(prices, column_period=freq)
+    assert table.columns.is_unique  # Partial and completed quarters share a column.
+    row = table.loc["2024"]
+    assert row[opening] == pytest.approx(120 / 100 - 1)
+    assert row[partial] == pytest.approx(108 / 120 - 1)
+    assert row["YTD"] == pytest.approx(108 / 100 - 1)
+    assert (1 + row.drop("YTD")).prod() == pytest.approx(108 / 100)
+    assert table.loc["2023", "YTD"] == pytest.approx(100 / 80 - 1)
+
+    fig, ax = plt.subplots()
+    try:
+        rhe.plot_returns_heatmap(prices, heatmap_column_freq=freq, ax=ax)
+        columns = [label.get_text() for label in ax.get_xticklabels()]
+        y = [label.get_text() for label in ax.get_yticklabels()].index("2024")
+        labels = {text.get_position(): text.get_text() for text in ax.texts}
+        assert labels[columns.index(opening) + 0.5, y + 0.5] == "20.0%"
+        assert labels[columns.index(partial) + 0.5, y + 0.5] == "-10.0%"
+    finally:
+        plt.close(fig)
+
+
+def test_calendar_returns_preserve_missing_month_end_price():
+    """On a monthly grid QIS keeps the returns on both sides of a missing close missing."""
+    prices = pd.Series([80., 100., np.nan, 120., 108.],
+                       index=pd.date_range("2023-10-31", periods=5, freq="ME"))
+    table = rhe.compute_periodic_returns_table(prices, is_add_annual_column=False)
+    assert np.isnan(table.loc["2023", "Dec"])
+    assert np.isnan(table.loc["2024", "Jan"])
+    assert table.loc["2024", "Feb"] == pytest.approx(108 / 120 - 1)
 
 
 def _make_monthly_prices() -> pd.Series:

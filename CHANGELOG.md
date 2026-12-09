@@ -11,6 +11,9 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Drawdown paths, maximum and current drawdown, drawdown episodes, and time under water now
   use chronological order for uniquely dated price histories, even when rows arrive shuffled.
+- Calendar-year returns heatmaps now use the full price history for monthly and quarterly
+  returns, including the opening move when December 31 has no observed price. A partial
+  quarter shares a column with the same quarter in other years.
 
 ## [6.3.4] - 2026-12-06
 
