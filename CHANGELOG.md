@@ -16,6 +16,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   quarter shares a column with the same quarter in other years.
 - `PortfolioData.load` now restores saved portfolio groups and preserves literal labels such as
   `NA` when reopening CSV files.
+- Nonempty fixed-block bootstrap draws raise `ValueError` for a zero or negative block
+  length instead of entering a loop that cannot fill the requested samples.
 
 ## [6.3.4] - 2026-12-06
 
