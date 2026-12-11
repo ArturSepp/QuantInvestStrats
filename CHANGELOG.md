@@ -14,6 +14,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Calendar-year returns heatmaps now use the full price history for monthly and quarterly
   returns, including the opening move when December 31 has no observed price. A partial
   quarter shares a column with the same quarter in other years.
+- `PortfolioData.load` now restores saved portfolio groups and preserves literal labels such as
+  `NA` when reopening CSV files.
 
 ## [6.3.4] - 2026-12-06
 

@@ -40,6 +40,8 @@ assemble these panels into a document live in ``qis/portfolio/reports/``.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 # packages
 import numpy as np
 import pandas as pd
@@ -323,9 +325,18 @@ class PortfolioData:
     @classmethod
     def load(cls, ticker: str) -> PortfolioData:
         dataset_keys = ['nav', 'prices', 'weights', 'units', 'turnover_unit_notional',
-                        'turnover_computation_type', 'instrument_pnl', 'realized_costs',
-                        'group_data']
+                        'turnover_computation_type', 'instrument_pnl', 'realized_costs']
         datasets = qis.load_df_dict_from_csv(dataset_keys=dataset_keys, file_name=ticker)
+        group_path = Path(qis.get_local_file_path(ticker, file_type=qis.FileTypes.CSV,
+                                                 local_path=None, key='group_data'))
+        if group_path.is_file():
+            # Read tickers as a column so older pandas versions cannot infer a numeric index.
+            groups = pd.read_csv(group_path, dtype=str, keep_default_na=False, na_values=[''])
+            ticker_column = groups.columns[0]
+            groups = groups.set_index(ticker_column)
+            if ticker_column == 'Unnamed: 0':  # pandas' header for an unnamed saved index
+                groups.index.name = None
+            datasets['group_data'] = groups.squeeze('columns')
         turnover_computation_type = datasets.pop('turnover_computation_type', None)
         if turnover_computation_type is not None:
             datasets['turnover_computation_type'] = turnover_computation_type.iloc[0, 0]
