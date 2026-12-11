@@ -176,7 +176,12 @@ def bootstrap_indices_fixed_block(num_data_index: int,
     Every block is exactly ``block_size`` periods, wrapping at the end of the sample. Use this
     when the block length is chosen to match a known cycle — a calendar year of quarterly
     observations, say — rather than drawn.
+
+    Raises:
+        ValueError: if a nonempty draw requests a nonpositive block size
     """
+    if num_samples > 0 and num_bootstrap_index > 0 and block_size <= 0:
+        raise ValueError('block_size must be positive for nonempty FIXED_BLOCK draws')
     np.random.seed(seed)
     set_seed(seed)
     bootstrapped_indices = np.zeros((num_bootstrap_index, num_samples), dtype=np.int64)
@@ -368,7 +373,8 @@ def generate_bootstrapped_indices(num_data_index: int,
         ``bootstrap_type``
 
     Raises:
-        ValueError: if ``bootstrap_type`` is not one of the implemented schemes
+        ValueError: if ``bootstrap_type`` is unsupported or a nonempty FIXED_BLOCK
+            draw requests a nonpositive block size
     """
     if bootstrap_type == BootstrapType.IID:
         bootstrapped_indices = bootstrap_indices_iid(num_data_index=num_data_index,

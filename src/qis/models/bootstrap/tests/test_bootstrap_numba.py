@@ -22,6 +22,7 @@ import pytest
 from qis.models.bootstrap.bootstrap_numba import (BootstrapType,
                                                   BootstrapOutput,
                                                   bootstrap_data,
+                                                  bootstrap_indices_fixed_block,
                                                   generate_bootstrapped_indices)
 
 NUM_DATA_INDEX = 40
@@ -141,6 +142,35 @@ def test_fixed_block_draws_exact_blocks() -> None:
             block = indices[start_row:start_row + block_size, column]
             expected = (block[0] + np.arange(block_size)) % NUM_DATA_INDEX
             assert np.array_equal(block, expected)
+
+
+@pytest.mark.parametrize('block_size', [0, -1])
+def test_fixed_block_rejects_nonpositive_lengths(block_size, monkeypatch) -> None:
+    """Reject invalid lengths before an RNG draw can start the nonprogressing loop."""
+    generate_bootstrapped_indices(8, BootstrapType.FIXED_BLOCK, 2, 6, block_size=2)
+
+    def unexpected_draw(*args, **kwargs):
+        pytest.fail('a nonpositive fixed block reached the sampling loop')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(np.random, 'randint', unexpected_draw)
+        with pytest.raises(ValueError, match='block_size must be positive'):
+            bootstrap_indices_fixed_block.py_func(8, 2, 6, block_size)
+
+    with pytest.raises(ValueError, match='block_size must be positive'):
+        generate_bootstrapped_indices(8, BootstrapType.FIXED_BLOCK, 2, 6, block_size)
+
+
+def test_nonpositive_lengths_are_ignored_when_no_fixed_blocks_are_drawn() -> None:
+    """An empty fixed draw and IID still accept an unused block size."""
+    for num_samples, length in [(0, 6), (2, 0)]:
+        result = generate_bootstrapped_indices(8, BootstrapType.FIXED_BLOCK, num_samples,
+                                               length, block_size=0)
+        assert result.shape == (length, num_samples)
+    np.testing.assert_array_equal(
+        generate_bootstrapped_indices(8, BootstrapType.IID, 2, 6, block_size=0, seed=7),
+        generate_bootstrapped_indices(8, BootstrapType.IID, 2, 6, block_size=2, seed=7),
+    )
 
 
 def test_iid_is_not_serially_dependent() -> None:
