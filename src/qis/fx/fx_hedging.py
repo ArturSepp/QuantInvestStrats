@@ -46,7 +46,8 @@ from typing import Tuple, Union, Optional, Dict
 def compute_local_and_fx_return(asset_price_local_ccy: pd.Series,
                                 local_to_reference_fx_rate: pd.Series,
                                 freq: str = 'ME',
-                                is_log_returns: bool = False
+                                is_log_returns: bool = False,
+                                ffill_nans: bool = True
                                 ) -> Tuple[pd.Series, pd.Series]:
     """Decompose an asset's reference-currency return into its local and FX legs.
 
@@ -64,13 +65,27 @@ def compute_local_and_fx_return(asset_price_local_ccy: pd.Series,
             local currency (e.g. ``FxRatesData.get_local_to_reference_fx_rate``).
         freq: Resampling frequency for the returns (e.g. ``'ME'``, ``'QE'``, ``'B'``).
         is_log_returns: If True compute log returns, otherwise simple returns.
+        ffill_nans: Forward-fill missing prices and FX rates before sampling them at ``freq``.
+            False keeps a missing sampled observation missing, which leaves both adjacent
+            returns of that leg missing. The legs are then aligned as-of by date, so a date
+            quoted by the other leg alone is not a missing observation.
 
     Returns:
         Tuple ``(local_return, fx_return)`` of period-return Series sampled at ``freq``.
     """
     price_data = pd.concat([asset_price_local_ccy, local_to_reference_fx_rate],
-                           axis=1, sort=True).ffill()
-    price_returns = qis.to_returns(prices=price_data, freq=freq, is_log_returns=is_log_returns)
+                           axis=1, sort=True)
+    if ffill_nans:
+        price_data = price_data.ffill()
+    else:
+        # Align by date label rather than by value: each leg carries its latest observation,
+        # missing or not, onto the dates quoted by the other leg alone.
+        price_data = pd.concat(
+            [leg.sort_index().reindex(index=price_data.index, method='ffill')
+             for leg in (asset_price_local_ccy, local_to_reference_fx_rate)],
+            axis=1, sort=True)
+    price_returns = qis.to_returns(prices=price_data, freq=freq, is_log_returns=is_log_returns,
+                                   ffill_nans=ffill_nans)
     local_return = price_returns.iloc[:, 0]
     fx_return = price_returns.iloc[:, 1]
     return local_return, fx_return

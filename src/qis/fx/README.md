@@ -153,7 +153,8 @@ results = qis.compute_fx_returns(fx, qis.FxAssetReturnsRequest(
 returns_by_freq = {freq: result.values for freq, result in results.items()}
 ```
 
-The request states the economic kind and coordinate. Zero masking is explicit. Log excess is
+The request states the economic kind and coordinate. Zero masking is explicit, and
+`ffill_nans=False` keeps missing prices missing instead of carrying them forward. Log excess is
 log asset growth minus log cash growth, distinct from arithmetic excess. `LOCAL_EXCESS_TRANSLATED`
 uses arithmetic local excess times spot growth; `FX_FORWARD` is a currency request. Both notional
 payoffs require `SIMPLE`, even if an optional normalized synthetic index is requested. Funded
@@ -176,7 +177,7 @@ Pure, stateless functions on plain price/return Series:
 
 | Function | Returns |
 |---|---|
-| `compute_local_and_fx_return(asset_price_local_ccy, local_to_reference_fx_rate, freq, is_log_returns)` | `(local_return, fx_return)` legs. |
+| `compute_local_and_fx_return(asset_price_local_ccy, local_to_reference_fx_rate, freq, is_log_returns, ffill_nans)` | `(local_return, fx_return)` legs. |
 | `compute_performance_of_local_ccy_asset_in_reference_ccy(..., hedge_ratio, freq, is_log_returns)` | `(hedged_nav, hedged_return)` at a given hedge ratio. |
 | `compute_fx_vol_beta(..., freq, span)` | `(fx_vol, fx_beta)` — EWMA annualised FX vol and the local-on-FX beta. |
 | `compute_fx_optimal_hedge(..., freq, span, risk_aversion_lambda, min_max_hedge)` | `(optimal, max_carry, beta_hedged)` hedge-ratio series. |
