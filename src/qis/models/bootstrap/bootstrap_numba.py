@@ -429,9 +429,8 @@ def bootstrap_data(data: Union[pd.Series, pd.DataFrame],
         min_block_size: floor on the drawn block length under STATIONARY
         seed: seed for the numba random state
         bootstrapped_indices: precomputed indices of shape ``(index_length, number of draws)``.
-            Given, every sampling argument above is ignored, including ``num_samples``: the
-            number of draws is the number of columns of this array. This is how paired
-            resampling is done
+            For a single draw, supply one column. When indices are supplied, the number of
+            columns determines the draw count and the sampling arguments are ignored.
 
     Returns:
         a DataFrame of draws for SERIES_TO_DF, with columns ``path_1``, ``path_2``, ... on a
@@ -439,8 +438,8 @@ def bootstrap_data(data: Union[pd.Series, pd.DataFrame],
         DF_TO_LIST_ARRAYS
 
     Raises:
-        ValueError: if supplied ``bootstrapped_indices`` fall outside ``[0, len(data.index))``,
-            or if SERIES_TO_DF is requested for a DataFrame
+        ValueError: if supplied ``bootstrapped_indices`` are not two-dimensional or fall outside
+            ``[0, len(data.index))``, or if SERIES_TO_DF is requested for a DataFrame
     """
     if bootstrapped_indices is None:
         bootstrapped_indices = generate_bootstrapped_indices(num_data_index=len(data.index),
@@ -451,9 +450,12 @@ def bootstrap_data(data: Union[pd.Series, pd.DataFrame],
                                                              min_block_size=min_block_size,
                                                              seed=seed)
     else:
+        bootstrapped_indices = np.asarray(bootstrapped_indices)
+        if bootstrapped_indices.ndim != 2:
+            raise ValueError("bootstrapped_indices must have shape "
+                             f"(index_length, number of draws), got {bootstrapped_indices.shape}")
         # the kernel is @njit with bounds checking off: an index outside the data would read
         # adjacent memory and return it as an observation instead of raising
-        bootstrapped_indices = np.asarray(bootstrapped_indices)
         smallest, largest = int(np.min(bootstrapped_indices)), int(np.max(bootstrapped_indices))
         if smallest < 0 or largest >= len(data.index):
             raise ValueError(f"bootstrapped_indices span [{smallest}, {largest}] but data has "
@@ -671,8 +673,8 @@ def bootstrap_price_data(prices: Union[pd.Series, pd.DataFrame],
         is_log_returns: resample log returns rather than arithmetic ones
         seed: seed for the numba random state
         bootstrapped_indices: precomputed indices over the ``len(prices.index) - 1`` return rows,
-            which override the sampling arguments; the number of paths is then the number of
-            columns of this array, whatever ``num_samples`` says
+            with shape ``(index_length, number of draws)``. The number of columns determines
+            the path count and overrides ``num_samples``.
         init_to_end: Start each path from its input series' last positive finite price, so ragged
             columns continue from their own terminal observation. False starts every path from the
             physical first row, so the draws are alternative histories
