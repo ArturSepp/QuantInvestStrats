@@ -7,8 +7,15 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.3.5] - 2026-12-14
+
 ### Added
 
+- Benchmark-relative performance tables and factsheets report ex-post tracking error
+  (`PerfStat.EX_POST_TRE`) immediately before alpha.
+- Score attribution exposes per-window contributions and exclusion reasons through
+  `window_diagnostics`. The `signals_alpha_bridge` method separates mean contribution
+  and benchmark adjustment in each component's annual alpha.
 - `prices_at_freq`, `to_returns`, `compute_asset_returns_dict`, `FxAssetReturnsRequest` and
   `compute_local_and_fx_return` accept optional `max_price_age` and `delisting_date` limits.
   Returns require eligible prices at both endpoints. Limits can vary by asset and default to
