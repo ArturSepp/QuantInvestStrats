@@ -195,6 +195,11 @@ class FxAssetReturnsRequest:
         currency_changes: Reject currency changes or explicitly mask crossing intervals.
         diagnostics: Include compact currency-level cash, spot and hedge-cost legs.
         normalization: Optional synthetic index specification; absent by default.
+        ffill_nans: Forward-fill missing prices before computing returns. False keeps a missing
+            sampled price missing for every asset, so both adjacent returns are missing rather
+            than computed from a carried-forward price. As in to_returns, True does not fill a
+            same-currency asset already on the requested grid. FX spots and cash rates are
+            filled by FxRatesData and are unaffected.
     """
 
     prices: pd.DataFrame
@@ -212,6 +217,7 @@ class FxAssetReturnsRequest:
     currency_changes: Literal["reject", "mask_boundary"] = "reject"
     diagnostics: bool = False
     normalization: FxIndexNormalization | None = None
+    ffill_nans: bool = True
 
     def __post_init__(self):
         """Own the supplied pandas inputs so later caller edits cannot alter the request."""
@@ -544,9 +550,11 @@ def _asset_result(
             _validate_currency_coverage(data, required_spots, required_rates)
             if foreign:
                 cross = data.get_local_to_reference_fx_rate(local, request.reference_ccy)
-                total, spot = compute_local_and_fx_return(prices[asset], cross, frequency, False)
+                total, spot = compute_local_and_fx_return(
+                    prices[asset], cross, frequency, False, ffill_nans=request.ffill_nans)
             else:
-                total = to_returns(prices[asset], freq=frequency, is_log_returns=False)
+                total = to_returns(prices[asset], freq=frequency, is_log_returns=False,
+                                   ffill_nans=request.ffill_nans)
                 spot = pd.Series(0.0, index=total.index)
             dates = total.index
             ccy = _metadata(request.local_ccys, [asset], dates, "local_ccys")[asset]
@@ -577,7 +585,8 @@ def _asset_result(
                     log_total = None
                 else:
                     # Preserve native log-level differencing and rounding for same-currency paths.
-                    log_total = to_returns(prices[asset], freq=frequency, is_log_returns=True)
+                    log_total = to_returns(prices[asset], freq=frequency, is_log_returns=True,
+                                           ffill_nans=request.ffill_nans)
                     h = pd.Series(0.0, index=dates)
                 cash_ccy = request.reference_ccy if request.return_type in _REFERENCE else local
                 cash = (

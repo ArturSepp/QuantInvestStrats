@@ -7,6 +7,17 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- `FxAssetReturnsRequest` accepts `ffill_nans`, and `compute_fx_returns` applies it to the
+  prices of same-currency and foreign assets at every cadence. The default `True` keeps current
+  results. `False` keeps a missing sampled price missing, so both adjacent returns are missing
+  rather than computed from a carried-forward price. FX spots, cash rates and the result grid
+  are unchanged. The field is last, preserving existing positional construction.
+- `compute_local_and_fx_return` accepts `ffill_nans` as its last argument. `False` aligns the
+  asset price and the FX rate as-of by date without filling either, so a date quoted by one
+  leg alone is not a missing observation of the other.
+
 ### Fixed
 
 - Drawdown paths, maximum and current drawdown, drawdown episodes, and time under water now
