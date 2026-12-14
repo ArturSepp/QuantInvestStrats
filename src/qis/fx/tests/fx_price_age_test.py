@@ -29,7 +29,7 @@ def test_fx_only_dates_cannot_renew_a_quote(fill, log):
 def test_typed_asset_limits_preserve_fx_cash_and_observed_returns(coordinate):
     """A per-asset age cap applies to both local and translated excess payoffs."""
     dates = pd.date_range("2024-01-01", "2024-04-30", freq="D")
-    prices = pd.Series(100.0 + dates.dayofyear, index=dates).where(dates <= "2024-02-20")
+    prices = pd.Series(100.0 + dates.day_of_year, index=dates).where(dates <= "2024-02-20")
     panel = pd.DataFrame({"local": prices, "foreign": prices, "slow": prices})
     data = qis.FxRatesData(pd.DataFrame({"USD": 1., "EUR": 1.01 ** dates.month}, index=dates),
                            pd.DataFrame({"USD": 0.03, "EUR": 0.01}, index=dates))

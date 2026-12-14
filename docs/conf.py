@@ -386,5 +386,19 @@ def _mirror_package_notes() -> None:
 
 def setup(app: Any) -> None:
     """Generate the API index and mirror the package notes before the read phase."""
+    if os.environ.get("READTHEDOCS") == "True":
+        from sphinx.builders.html import StandaloneHTMLBuilder
+
+        class HostedHTMLBuilder(StandaloneHTMLBuilder):
+            """Link to the version directory without changing the files written to disk."""
+
+            def get_target_uri(self, docname: str, typ: str | None = None) -> str:
+                """Use the directory URL only for the documentation homepage."""
+                if docname == self.config.root_doc:
+                    return ""
+                return super().get_target_uri(docname, typ)
+
+        app.add_builder(HostedHTMLBuilder, override=True)
+
     _mirror_package_notes()
     _write_api_index()
