@@ -3,13 +3,28 @@
 - QIS directory configuration comes from `src/qis/local_path.py` and its adjacent
   `settings.yaml`. Do not introduce environment-variable selection of the YAML file.
   One-run overrides use explicit Python arguments; keep distributed YAML portable.
-- Never create, use, or install packages into a Python virtual environment anywhere under `C:\Users\artur\OneDrive`.
-- Keep this repository's environment outside OneDrive at `C:\Python\QuantInvestStrats312`.
-- Use `C:\Python\QuantInvestStrats312\Scripts\python.exe` for Python, tests, linters, and package installation.
-- If it is missing, create it with `py -3.12 -m venv C:\Python\QuantInvestStrats312`.
-- Never run plain `uv sync` or plain `uv run` from this checkout: uv otherwise creates `<repo>\.venv` even when uv was launched through a Python executable under `C:\Python`.
-- If a uv project operation is required, first set `UV_PROJECT_ENVIRONMENT=C:\Python\QuantInvestStrats312`; for pip-style operations prefer `uv pip ... --python C:\Python\QuantInvestStrats312\Scripts\python.exe`.
-- If any OneDrive-local environment already exists, do not use it; report it for removal.
+- On this Windows workspace, always use **uv-managed Python 3.12** to create or repair
+  environments, including build and test environments. Never use a Codex runtime, system
+  Python, the `py` launcher or a bare `python` command as the base interpreter.
+- In PowerShell set
+  `$base = Join-Path $env:APPDATA 'uv\python\cpython-3.12-windows-x86_64-none\python.exe'`.
+  If missing, run `uv python install 3.12` and recheck. If uv is off PATH, use
+  `C:\Python\ArturSepp312\Scripts\uv.exe`. Stop if the managed runtime is unavailable.
+- Keep environments under `C:\Python`. Never create, use or install into an environment in
+  OneDrive. Report any existing OneDrive environment for removal.
+- If the environment is missing, run `& $base -m venv C:\Python\QuantInvestStrats312` before
+  invoking any setup helper that requires the environment to exist.
+- For repairs, back up `pyvenv.cfg` and the launchers. Preserve installed packages. For a
+  standard Python 3.12 venv run `& $base -m venv --upgrade --without-pip C:\Python\QuantInvestStrats312`.
+  For a uv-created 3.12 environment (`uv =` in `pyvenv.cfg`), update only `home` to the
+  directory returned by `Split-Path -Parent $base`. Preserve uv's launchers and settings.
+- After creation or repair, run the environment's `Scripts\python.exe` with
+  `-I -B -c "import encodings, sys; print(sys.version, sys.prefix, sys.base_prefix)"`.
+  Verify Python 3.12, the intended environment and the managed base directory before proceeding.
+- Use `C:\Python\QuantInvestStrats312\Scripts\python.exe` for Python, tests, lint and package installation.
+  Before any uv project command, set `$env:UV_PROJECT_ENVIRONMENT = 'C:\Python\QuantInvestStrats312'`
+  in the same shell. Never let uv create a checkout-local `.venv`. For `uv pip`, pass
+  `--python C:\Python\QuantInvestStrats312\Scripts\python.exe`.
 - Run standard portfolio tasks through
   `& "$env:USERPROFILE\OneDrive\analytics\my_github\ArturSepp\scripts\repo_governance\Invoke-Repo.ps1" -Task verify`.
   Use `-Task check` or `-Task test` for a narrower run. The launcher selects this repository's
