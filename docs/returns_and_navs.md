@@ -143,6 +143,25 @@ bounds.
 > missing month-end price then removes the two monthly returns it bounds, where `freq=None` fills
 > it. Pass `freq=None` for data already on the target grid when the fill is intended.
 
+**Quote age and delisting.** Pass `max_price_age="7D"` to keep a daily quote for up to seven
+elapsed days, including the boundary. A Friday close can serve as the Sunday month-end price.
+The following Friday is still eligible. The following Saturday is too late. The clock starts at
+the latest nonmissing observation in the supplied history. Pass the original prices so the
+observation dates are available. A price outside the limit removes both adjacent returns.
+
+Choose the limit from the **source reporting frequency**. Suggested starting points are
+`"7D"` for daily quotes, `"14D"` for weekly quotes, `"45D"` for monthly marks and `"120D"`
+for quarterly marks. QIS applies the same limit on any output grid. The default `None` imposes
+no age limit. To mix policies, supply a Series indexed by asset, for example
+`max_price_age=pd.Series({"ETF": "7D", "Fund": "45D"})`. The limit also applies to dates absent
+from the source when `ffill_nans=False`. An explicit missing observation then stays missing.
+
+Use `delisting_date` for a known final valuation. An observed settlement price on that boundary
+can produce the last return. A carried price expires at the cutoff and every later price is
+excluded. For a panel, supply one cutoff per asset and use `pd.NaT` for ongoing assets.
+Use a grid containing the settlement date to capture a mid-period payment. Both options work
+with `prices_at_freq`, `to_returns`, `compute_asset_returns_dict` and FX asset requests.
+
 **First observation.** `drop_first=True` removes the first row. `is_first_zero=True` sets to zero
 the missing return immediately before each column's first observed return, so that a NAV rebuilt
 from the result starts on the first price date. If both are set, `is_first_zero` wins and nothing
@@ -943,8 +962,8 @@ assert abs(daily.dropna().autocorr(1) - 0.03) < 5e-3
 | Quantity | Formula | qis entry point |
 |---|---|---|
 | Return types | $S_t/S_{t-1}-1$, $\log(S_t/S_{t-1})$, $S_t-S_{t-1}$, $S_t$, $S_{t-1}$ | `qis.ReturnTypes` members `RELATIVE`, `LOG`, `DIFFERENCE`, `LEVEL`, `LEVEL0` |
-| Returns on a grid | Sample at `freq` boundaries, then difference | `qis.to_returns(prices, is_log_returns, return_type, freq, ffill_nans, drop_first, is_first_zero)` |
-| Levels on a grid | Last observation on or before each boundary | `qis.prices_at_freq(prices, freq, include_start_date, include_end_date, ffill_nans)` |
+| Returns on a grid | Sample at `freq` boundaries, then difference | `qis.to_returns(prices, ..., max_price_age=None, delisting_date=None)` |
+| Levels on a grid | Last eligible observation on or before each boundary | `qis.prices_at_freq(prices, freq, ..., max_price_age=None, delisting_date=None)` |
 | NAV from returns | $\prod(1+r)$, or $1+\sum r$ | `qis.returns_to_nav(returns, init_period=0, constant_trade_level=False, ...)` |
 | NAV from log returns | $\exp(\sum\ell)$ | `qis.log_returns_to_nav(log_returns, init_period=None)` |
 | Scaled NAV | $\prod(1+\omega\,r)$ | `qis.prices_to_scaled_nav(prices, scale=0.5)` |

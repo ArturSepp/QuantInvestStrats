@@ -7,6 +7,7 @@ coordinate contracts. Synthetic capital is optional and must be explicitly norma
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from enum import Enum
 from typing import Literal
 
@@ -200,6 +201,10 @@ class FxAssetReturnsRequest:
             than computed from a carried-forward price. As in to_returns, True does not fill a
             same-currency asset already on the requested grid. FX spots and cash rates are
             filled by FxRatesData and are unaffected.
+        max_price_age: Inclusive age of each asset's original quote at both return boundaries.
+            Use a duration such as '7D' or a Series by asset. None leaves age unrestricted.
+        delisting_date: Final eligible date or a Series by asset (NaT for ongoing assets).
+            Only an observed price is eligible on that date. Later asset returns are missing.
     """
 
     prices: pd.DataFrame
@@ -218,10 +223,13 @@ class FxAssetReturnsRequest:
     diagnostics: bool = False
     normalization: FxIndexNormalization | None = None
     ffill_nans: bool = True
+    max_price_age: str | timedelta | pd.Series | None = None
+    delisting_date: str | date | pd.Series | None = None
 
     def __post_init__(self):
         """Own the supplied pandas inputs so later caller edits cannot alter the request."""
-        for name in ("prices", "local_ccys", "hedge_ratios", "frequency"):
+        for name in ("prices", "local_ccys", "hedge_ratios", "frequency",
+                     "max_price_age", "delisting_date"):
             value = getattr(self, name)
             if isinstance(value, (pd.DataFrame, pd.Series)):
                 object.__setattr__(self, name, value.copy(deep=True))
@@ -515,6 +523,8 @@ def _asset_result(
 ) -> FxReturnsData:
     """Compute one cadence using the existing price and principal-hedge kernels."""
     prices = request.prices.loc[:, assets]
+    price_options = dict(ffill_nans=request.ffill_nans, max_price_age=request.max_price_age,
+                         delisting_date=request.delisting_date)
     # Metadata dates need the union for dated switches and off-grid hedge decisions.
     currency_source = _metadata(request.local_ccys, assets, prices.index, "local_ccys")
     if currency_source.isna().any().any():
@@ -551,10 +561,10 @@ def _asset_result(
             if foreign:
                 cross = data.get_local_to_reference_fx_rate(local, request.reference_ccy)
                 total, spot = compute_local_and_fx_return(
-                    prices[asset], cross, frequency, False, ffill_nans=request.ffill_nans)
+                    prices[asset], cross, frequency, False, **price_options)
             else:
                 total = to_returns(prices[asset], freq=frequency, is_log_returns=False,
-                                   ffill_nans=request.ffill_nans)
+                                   **price_options)
                 spot = pd.Series(0.0, index=total.index)
             dates = total.index
             ccy = _metadata(request.local_ccys, [asset], dates, "local_ccys")[asset]
@@ -586,7 +596,7 @@ def _asset_result(
                 else:
                     # Preserve native log-level differencing and rounding for same-currency paths.
                     log_total = to_returns(prices[asset], freq=frequency, is_log_returns=True,
-                                           ffill_nans=request.ffill_nans)
+                                           **price_options)
                     h = pd.Series(0.0, index=dates)
                 cash_ccy = request.reference_ccy if request.return_type in _REFERENCE else local
                 cash = (

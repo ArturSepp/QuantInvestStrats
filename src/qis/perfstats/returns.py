@@ -37,6 +37,7 @@ statistics such as Sharpe are assembled in ``qis/perfstats/perf_stats.py``.
 # packages
 import difflib
 import warnings
+from datetime import date, timedelta
 from math import isfinite
 from numbers import Integral, Real
 import numpy as np
@@ -182,6 +183,8 @@ def to_returns(prices: Union[pd.Series, pd.DataFrame],
                ffill_nans: bool = True,
                drop_first: bool = False,
                is_first_zero: bool = False,
+               max_price_age: str | timedelta | pd.Series | None = None,
+               delisting_date: str | date | pd.Series | None = None,
                **kwargs
                ) -> Union[pd.Series, pd.DataFrame]:
     """Convert prices to returns with specified methodology.
@@ -200,6 +203,10 @@ def to_returns(prices: Union[pd.Series, pd.DataFrame],
             values kept, so a missing observation there leaves both adjacent returns missing
         drop_first: Drop first return observation
         is_first_zero: Set first non-NaN return to zero
+        max_price_age: Inclusive elapsed-time limit from the original asset quote at each
+            endpoint, e.g. '7D', a Timedelta or a Series by asset. None leaves age unrestricted.
+        delisting_date: Final valuation date or a Series by asset (NaT for ongoing assets).
+            Only an actual quote is accepted on that date. Later prices are masked.
         **kwargs: Accepted so that callers forwarding a shared keyword dictionary do not fail.
             They are not used, and any keyword passed here raises a ``UserWarning`` that names
             it, with the closest documented argument when there is one
@@ -218,13 +225,15 @@ def to_returns(prices: Union[pd.Series, pd.DataFrame],
         _warn_unused_keywords(function_name='to_returns', keywords=kwargs,
                               known=('prices', 'is_log_returns', 'return_type', 'freq',
                                      'include_start_date', 'include_end_date', 'ffill_nans',
-                                     'drop_first', 'is_first_zero'))
+                                     'drop_first', 'is_first_zero', 'max_price_age',
+                                     'delisting_date'))
 
     # Resample prices to specified frequency
     prices = prices_at_freq(prices=prices, freq=freq,
                             include_start_date=include_start_date,
                             include_end_date=include_end_date,
-                            ffill_nans=ffill_nans)
+                            ffill_nans=ffill_nans, max_price_age=max_price_age,
+                            delisting_date=delisting_date)
 
     # Validate the endpoints consumed by each convention, and neutralize invalid inputs before
     # arithmetic so masked observations cannot leak divide or log warnings.
@@ -312,7 +321,9 @@ def compute_asset_returns_dict(prices: pd.DataFrame,
                                drop_first: bool = False,
                                is_first_zero: bool = True,
                                is_log_returns: bool = False,
-                               ffill_nans: bool = True
+                               ffill_nans: bool = True,
+                               max_price_age: str | timedelta | pd.Series | None = None,
+                               delisting_date: str | date | pd.Series | None = None
                                ) -> Dict[str, pd.DataFrame]:
     """Compute returns for assets grouped by frequency.
 
@@ -325,6 +336,9 @@ def compute_asset_returns_dict(prices: pd.DataFrame,
         ffill_nans: Forward-fill prices when resampling to a different frequency. False keeps
             missing sampled prices; input already on the requested grid keeps its missing
             observations regardless of this option, as in to_returns
+        max_price_age: Source quote age limit, scalar or indexed by asset, independent of
+            the return frequencies. None leaves age unrestricted.
+        delisting_date: Last eligible valuation date, scalar or indexed by asset.
 
     Returns:
         Dictionary with frequency keys and return DataFrames as values
@@ -342,6 +356,8 @@ def compute_asset_returns_dict(prices: pd.DataFrame,
                                               is_log_returns=is_log_returns,
                                               is_first_zero=is_first_zero,
                                               ffill_nans=ffill_nans,
+                                              max_price_age=max_price_age,
+                                              delisting_date=delisting_date,
                                               drop_first=drop_first,
                                               freq=freq)
     return asset_returns_dict
@@ -1205,12 +1221,60 @@ def prices_to_scaled_nav(prices: Union[pd.Series, pd.DataFrame], scale=0.5):
     return navs
 
 
+def _asset_policy_value(value, asset, name: str):
+    """Select a labelled policy even when a caller processes a subset of the panel."""
+    if not isinstance(value, pd.Series):
+        return value
+    if not value.index.is_unique or asset not in value.index:
+        raise ValueError(f"{name} must cover each asset exactly once, including {asset!r}")
+    return value.at[asset]
+
+
+def _price_observation_mask(
+    source: pd.Series,
+    dates: pd.DatetimeIndex,
+    max_price_age: str | timedelta | pd.Series | None,
+    delisting_date: str | date | pd.Series | None,
+) -> pd.Series:
+    """Check each sampled endpoint against the asset's original, unfilled quote history."""
+    dff.validate_calendar_index(source, argument_name="prices")
+    if not source.index.is_unique:
+        raise ValueError("Price age and delisting policies require unique dates")
+    # Sampling timestamps rather than filled levels prevents synthetic rows (including
+    # FX-only dates) from renewing the clock. No later observation enters this lookup.
+    observed = source.dropna().index.sort_values()
+    latest = observed.to_series().reindex(dates, method="ffill")
+    valid = latest.notna()
+    if max_price_age is not None:
+        age = _asset_policy_value(max_price_age, source.name, "max_price_age")
+        if not isinstance(age, (str, timedelta, np.timedelta64)):
+            raise TypeError("max_price_age requires a duration such as '7D' or a Timedelta")
+        try:
+            limit = pd.Timedelta(age)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(f"Invalid max_price_age: {age!r}") from exc
+        if pd.isna(limit) or limit < pd.Timedelta(0):
+            raise ValueError("max_price_age must be a nonnegative duration")
+        valid &= dates.to_series() - latest <= limit
+    cutoff = _asset_policy_value(delisting_date, source.name, "delisting_date")
+    if pd.notna(cutoff):
+        if not isinstance(cutoff, (str, date, np.datetime64)):
+            raise TypeError("delisting_date must be a date or timestamp")
+        end = pd.Timestamp(cutoff)
+        if end.tz is None:
+            end = end.tz_localize(dates.tz)
+        valid &= (dates < end) | ((dates == end) & latest.eq(end))
+    return valid
+
+
 def prices_at_freq(prices: Union[pd.Series, pd.DataFrame],
                    freq: Optional[str] = None,
                    include_start_date: bool = False,
                    include_end_date: bool = False,
                    ffill_nans: bool = True,
-                   fill_na_method: Optional[str] = 'ffill'
+                   fill_na_method: Optional[str] = 'ffill',
+                   max_price_age: str | timedelta | pd.Series | None = None,
+                   delisting_date: str | date | pd.Series | None = None
                    ) -> Union[pd.Series, pd.DataFrame]:
     """Resample prices to specified frequency.
 
@@ -1225,6 +1289,11 @@ def prices_at_freq(prices: Union[pd.Series, pd.DataFrame],
             grid a missing value is a missing observation, and filling it would manufacture a
             zero return. Pass ``freq=None`` to fill such input
         fill_na_method: Method for filling NaN ('ffill', 'bfill', None) when ``freq`` is None
+        max_price_age: Inclusive time since the latest original nonmissing quote, as a
+            duration ('7D' or Timedelta) or a Series of durations indexed by asset. None
+            imposes no limit. Applies to as-of sampling even with ffill_nans=False.
+        delisting_date: Last eligible timestamp, scalar or a Series indexed by asset.
+            Requires an observed price on that timestamp. NaT means no known cutoff.
 
     Returns:
         Resampled price time series
@@ -1238,6 +1307,8 @@ def prices_at_freq(prices: Union[pd.Series, pd.DataFrame],
     if not prices.index.is_monotonic_increasing:
         prices = prices.sort_index()
 
+    source = prices
+    bounded = max_price_age is not None or delisting_date is not None
     if freq is not None:
         if ffill_nans:
             fill_na_method = 'ffill'
@@ -1261,11 +1332,22 @@ def prices_at_freq(prices: Union[pd.Series, pd.DataFrame],
             if fill_na_method == 'ffill':
                 prices = prices.ffill()
             elif fill_na_method == 'bfill':
+                if bounded:
+                    raise ValueError("bfill cannot be combined with price age or delisting limits")
                 prices = prices.bfill()
             else:
                 raise NotImplementedError(f"fill_na_method={fill_na_method}")
 
-    return prices
+    if not bounded or prices.empty:
+        return prices
+    if isinstance(source, pd.Series):
+        valid = _price_observation_mask(source, prices.index, max_price_age, delisting_date)
+    else:
+        valid = np.column_stack([
+            _price_observation_mask(column, prices.index, max_price_age, delisting_date)
+            for _, column in source.items()
+        ])
+    return prices.where(valid)
 
 
 def log_returns_to_nav(log_returns: Union[np.ndarray, pd.Series, pd.DataFrame],

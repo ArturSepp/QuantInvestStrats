@@ -9,12 +9,16 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- `prices_at_freq`, `to_returns`, `compute_asset_returns_dict`, `FxAssetReturnsRequest` and
+  `compute_local_and_fx_return` accept optional `max_price_age` and `delisting_date` limits.
+  Returns require eligible prices at both endpoints. Limits can vary by asset and default to
+  `None`. FX quotes never extend the life of an asset price.
 - `FxAssetReturnsRequest` accepts `ffill_nans`, and `compute_fx_returns` applies it to the
   prices of same-currency and foreign assets at every cadence. The default `True` keeps current
   results. `False` keeps a missing sampled price missing, so both adjacent returns are missing
   rather than computed from a carried-forward price. FX spots, cash rates and the result grid
-  are unchanged. The field is last, preserving existing positional construction.
-- `compute_local_and_fx_return` accepts `ffill_nans` as its last argument. `False` aligns the
+  are unchanged. Existing positional arguments retain their order.
+- `compute_local_and_fx_return` accepts `ffill_nans`. `False` aligns the
   asset price and the FX rate as-of by date without filling either, so a date quoted by one
   leg alone is not a missing observation of the other.
 

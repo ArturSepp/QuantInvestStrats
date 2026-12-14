@@ -37,17 +37,21 @@ pnl while a cash position converts its whole notional.
 """
 from __future__ import annotations
 
+from datetime import date, timedelta
 import numpy as np
 import pandas as pd
 import qis as qis
 from typing import Tuple, Union, Optional, Dict
+from qis.perfstats.returns import _price_observation_mask
 
 
 def compute_local_and_fx_return(asset_price_local_ccy: pd.Series,
                                 local_to_reference_fx_rate: pd.Series,
                                 freq: str = 'ME',
                                 is_log_returns: bool = False,
-                                ffill_nans: bool = True
+                                ffill_nans: bool = True,
+                                max_price_age: str | timedelta | pd.Series | None = None,
+                                delisting_date: str | date | pd.Series | None = None
                                 ) -> Tuple[pd.Series, pd.Series]:
     """Decompose an asset's reference-currency return into its local and FX legs.
 
@@ -69,6 +73,10 @@ def compute_local_and_fx_return(asset_price_local_ccy: pd.Series,
             False keeps a missing sampled observation missing, which leaves both adjacent
             returns of that leg missing. The legs are then aligned as-of by date, so a date
             quoted by the other leg alone is not a missing observation.
+        max_price_age: Inclusive age limit for the local asset at both endpoints, measured
+            from its original quotes. Accepts a duration or a Series by asset.
+        delisting_date: Last eligible asset date, scalar or indexed by asset. A price on
+            that date must be observed. Neither restriction masks the standalone FX leg.
 
     Returns:
         Tuple ``(local_return, fx_return)`` of period-return Series sampled at ``freq``.
@@ -88,6 +96,10 @@ def compute_local_and_fx_return(asset_price_local_ccy: pd.Series,
                                    ffill_nans=ffill_nans)
     local_return = price_returns.iloc[:, 0]
     fx_return = price_returns.iloc[:, 1]
+    if max_price_age is not None or delisting_date is not None:
+        valid = _price_observation_mask(
+            asset_price_local_ccy, local_return.index, max_price_age, delisting_date)
+        local_return = local_return.where(valid & valid.shift(1, fill_value=False))
     return local_return, fx_return
 
 

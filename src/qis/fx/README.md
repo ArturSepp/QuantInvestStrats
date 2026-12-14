@@ -160,6 +160,16 @@ uses arithmetic local excess times spot growth; `FX_FORWARD` is a currency reque
 payoffs require `SIMPLE`, even if an optional normalized synthetic index is requested. Funded
 reference excess subtracts reference cash once; local financing is a different economic object.
 
+For daily asset quotes, set `max_price_age="7D"` on `FxAssetReturnsRequest` to limit the time
+that a price can support returns, even when the FX calendar continues after the asset stops
+reporting. A Friday quote still covers a Sunday month-end. Both return endpoints must qualify.
+Use a Series indexed by asset for mixed reporting frequencies. Suggested limits for weekly,
+monthly and quarterly source data are `"14D"`, `"45D"` and `"120D"` respectively.
+The default `None` leaves the age unrestricted. A known `delisting_date` permits an observed
+final valuation on that date and excludes later marks. Use `pd.NaT` for ongoing assets in a
+Series of cutoff dates. These limits apply only to the asset leg. FX and cash retain their
+own calendars and the reported periods stay on the requested grid.
+
 For an explicitly requested unit-notional, reinvested index, use
 `result.to_index(qis.FxIndexNormalization.compounded(result.frequency))`.
 The constructor defaults to initial value one and `missing_returns='skip'`; specify
@@ -177,7 +187,7 @@ Pure, stateless functions on plain price/return Series:
 
 | Function | Returns |
 |---|---|
-| `compute_local_and_fx_return(asset_price_local_ccy, local_to_reference_fx_rate, freq, is_log_returns, ffill_nans)` | `(local_return, fx_return)` legs. |
+| `compute_local_and_fx_return(asset_price_local_ccy, local_to_reference_fx_rate, freq, is_log_returns, ffill_nans, max_price_age, delisting_date)` | `(local_return, fx_return)` legs. |
 | `compute_performance_of_local_ccy_asset_in_reference_ccy(..., hedge_ratio, freq, is_log_returns)` | `(hedged_nav, hedged_return)` at a given hedge ratio. |
 | `compute_fx_vol_beta(..., freq, span)` | `(fx_vol, fx_beta)` — EWMA annualised FX vol and the local-on-FX beta. |
 | `compute_fx_optimal_hedge(..., freq, span, risk_aversion_lambda, min_max_hedge)` | `(optimal, max_carry, beta_hedged)` hedge-ratio series. |
