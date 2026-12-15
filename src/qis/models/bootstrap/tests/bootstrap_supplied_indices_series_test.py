@@ -7,7 +7,8 @@ Each test guards one defect and fails on it alone:
   - ``bootstrap_price_data`` with ``SERIES_TO_DF`` repeated the anchor ``num_samples`` times, so
     supplied indices with another number of columns raised a broadcast ``ValueError``;
   - supplied indices outside the rows of the data were read by an ``@njit`` kernel without
-    bounds checking and returned adjacent memory as data.
+    bounds checking and returned adjacent memory as data;
+  - a supplied index vector was interpreted as independent scalar draws.
 
 The seed contract is pinned too: ``seed`` drives numba's generator, and numpy's global
 generator is neither read nor changed.
@@ -53,6 +54,33 @@ def test_series_price_paths_follow_the_supplied_index_columns():
         growth = np.cumprod(1.0 + returns[INDICES[1:, m]])
         expected = levels[-1] * np.concatenate([[1.0], growth])
         np.testing.assert_allclose(paths.iloc[:, m].to_numpy(), expected, rtol=1e-13)
+
+
+@pytest.mark.parametrize('bootstrap_output', list(BootstrapOutput))
+@pytest.mark.parametrize('rank', [0, 1, 3])
+def test_bootstrap_data_rejects_supplied_indices_without_two_axes(bootstrap_output, rank):
+    """Require explicit row and draw axes in both output modes."""
+    indices = {0: np.array(0), 1: INDICES[:, 0], 3: INDICES[..., None]}[rank]
+    with pytest.raises(ValueError, match=r'bootstrapped_indices must have shape'):
+        bootstrap_data(data=PRICES, bootstrap_output=bootstrap_output,
+                       bootstrapped_indices=indices)
+
+
+def test_bootstrap_data_preserves_paired_rows_in_one_supplied_draw():
+    """A single draw can contain reordered and repeated rows across multiple assets."""
+    panel = pd.DataFrame({'a': [1.0, 2.0, 3.0], 'b': [10.0, np.nan, 30.0]})
+    indices = np.array([[2, 0], [1, 0], [2, 0]], dtype=np.int32)[:, :1]
+    sample = bootstrap_data(data=panel, num_samples=8, bootstrapped_indices=indices)
+
+    assert len(sample) == 1
+    np.testing.assert_array_equal(sample[0], [[3.0, 30.0], [2.0, np.nan], [3.0, 30.0]])
+    np.testing.assert_array_equal(indices, [[2], [1], [2]])
+
+
+def test_bootstrap_price_data_rejects_supplied_index_vector():
+    """Price reconstruction uses the same supplied-index shape contract."""
+    with pytest.raises(ValueError, match=r'bootstrapped_indices must have shape'):
+        bootstrap_price_data(prices=PRICES, bootstrapped_indices=INDICES[:, 0])
 
 
 @pytest.mark.parametrize('bootstrap_output', list(BootstrapOutput))

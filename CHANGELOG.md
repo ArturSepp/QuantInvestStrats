@@ -7,6 +7,12 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- `bootstrap_data` and `bootstrap_price_data` raise `ValueError` for supplied bootstrap
+  indices without separate row and draw axes. Supply a two-dimensional array with one
+  column for a single draw.
+
 ## [6.3.5] - 2026-12-14
 
 ### Added

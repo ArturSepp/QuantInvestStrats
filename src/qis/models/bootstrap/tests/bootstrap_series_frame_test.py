@@ -117,12 +117,10 @@ def test_bootstrap_data_series_frames_keep_seeded_paired_draws(bootstrap_type):
         "bool-index",
         "uint-index",
         "narrow-index",
-        "one-dimensional",
-        "three-dimensional",
     ],
 )
 def test_bootstrap_data_series_frames_retain_native_fallback(monkeypatch, case):
-    """Inputs outside the batching domain retain the native gather and its outcome."""
+    """With two-dimensional indices, storage outside the batching domain uses native gather."""
     source = pd.Series([0.0, 1.0, 2.0, 3.0])
     indexes = INDEXES.copy()
     if case in {"object", "float16", "complex", "foreign-endian"}:
@@ -144,10 +142,6 @@ def test_bootstrap_data_series_frames_retain_native_fallback(monkeypatch, case):
             "narrow-index": "int16",
         }[case]
         indexes = indexes.astype(dtype)
-    elif case == "one-dimensional":
-        indexes = indexes[0]
-    else:
-        indexes = indexes[None]
 
     native_gather = bootstrap.get_bootstrap_data_list
     matrix = np.broadcast_to(source.to_numpy(), (1, len(source))).T
