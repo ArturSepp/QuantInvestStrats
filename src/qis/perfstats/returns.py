@@ -1397,6 +1397,20 @@ def long_short_to_relative_nav(long_price: pd.Series, short_price: pd.Series) ->
     return relative_nav
 
 
+def _portfolio_contribution_values(contributions: pd.DataFrame) -> np.ndarray:
+    """Export nullable floating contributions with NumPy NaNs and their common dtype."""
+    values = contributions.to_numpy()
+    if values.dtype == object:
+        dtypes = contributions.dtypes
+        if all(dtype.kind == 'f' for dtype in dtypes) and any(
+            isinstance(dtype, (pd.Float32Dtype, pd.Float64Dtype)) for dtype in dtypes
+        ):
+            numpy_dtypes = [getattr(dtype, 'numpy_dtype', getattr(dtype, 'subtype', dtype))
+                            for dtype in dtypes]
+            values = contributions.to_numpy(dtype=np.result_type(*numpy_dtypes), na_value=np.nan)
+    return values
+
+
 def to_portfolio_returns(weights: pd.DataFrame,
                          returns: pd.DataFrame,
                          portfolio_name: str = 'portfolios'
@@ -1406,6 +1420,7 @@ def to_portfolio_returns(weights: pd.DataFrame,
     Uses lagged weights (rebalanced at prior period close). On a shared, unique ``DatetimeIndex``
     without ``NaT``, the lag follows date order, not the physical row order of either input.
     The result retains the return frame's original index order; neither input is modified.
+    Floating-point weight and return panels support pandas nullable ``Float32`` and ``Float64``.
 
     NaN handling — IMPORTANT:
         This function aggregates ``returns * lagged_weights`` via ``nansum``
@@ -1449,7 +1464,7 @@ def to_portfolio_returns(weights: pd.DataFrame,
         weights = _chronological_prices(weights)
         returns = _chronological_prices(returns)
     weights_1 = weights.shift(1)
-    portfolio_pnl = returns.multiply(weights_1).to_numpy()
+    portfolio_pnl = _portfolio_contribution_values(returns.multiply(weights_1))
     pnl = np.nansum(portfolio_pnl, axis=1)
     is_all_nan = np.all(np.isnan(portfolio_pnl), axis=1)
     portfolio_pnl = np.where(is_all_nan, np.nan, pnl)
@@ -1477,7 +1492,8 @@ def portfolio_returns_to_nav(returns: pd.DataFrame,
     See ``to_portfolio_returns`` docstring for the full discussion.
 
     Args:
-        returns: Per-asset return contributions, with assets as columns
+        returns: Per-asset return contributions, with assets as columns. Floating-point panels
+            support pandas nullable ``Float32`` and ``Float64``.
         init_period: 1 sets the first row's aggregate return to zero, observed or not, so the
             NAV equals one on the first date and that row's contribution is discarded; 0 sets
             the missing row before the first observed aggregate return to zero; None leaves
@@ -1488,7 +1504,7 @@ def portfolio_returns_to_nav(returns: pd.DataFrame,
     Returns:
         Aggregate portfolio NAV series
     """
-    contributions = returns.to_numpy()
+    contributions = _portfolio_contribution_values(returns)
     is_all_nan = np.all(np.isnan(contributions), axis=1)
     agg_pnl = pd.Series(np.where(is_all_nan, np.nan, np.nansum(contributions, axis=1)),
                         index=returns.index)

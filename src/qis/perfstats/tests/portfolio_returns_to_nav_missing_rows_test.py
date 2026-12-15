@@ -9,6 +9,7 @@ paths are hand products.
 
 import numpy as np
 import pandas as pd
+import pytest
 
 import qis
 
@@ -47,3 +48,25 @@ def test_first_row_contribution_is_discarded() -> None:
     nav = qis.portfolio_returns_to_nav(returns=contributions)
 
     np.testing.assert_allclose(nav.to_numpy(), [1.0, 1.02], rtol=1e-14)
+
+
+@pytest.mark.parametrize('asset_dtype,cash_dtype', [
+    ('Float32', 'Float32'), ('Float64', 'Float64'), ('Float32', 'float64'),
+])
+def test_portfolio_returns_to_nav_aggregates_nullable_floats(
+    asset_dtype: str, cash_dtype: str,
+) -> None:
+    """Keep carry and trailing-gap behavior for nullable floating contributions."""
+    dates = _DATES[:5]
+    contributions = pd.DataFrame({
+        'asset': pd.array([None, 0.125, None, -0.25, None], dtype=asset_dtype),
+        'cash': pd.array([None, None, None, 0.125, None], dtype=cash_dtype),
+    }, index=dates)
+    original = contributions.copy()
+    dtype = 'float32' if asset_dtype == cash_dtype == 'Float32' else 'float64'
+    expected = pd.Series([1., 1.125, 1.125, 0.984375], index=dates[:4], dtype=dtype, name=0)
+
+    nav = qis.portfolio_returns_to_nav(contributions)
+
+    pd.testing.assert_series_equal(nav, expected, check_exact=True)
+    pd.testing.assert_frame_equal(contributions, original, check_exact=True)

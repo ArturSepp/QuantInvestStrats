@@ -85,20 +85,33 @@ def test_to_portfolio_returns_preserves_mixed_missing_terms_without_renormalizin
     pd.testing.assert_series_equal(actual, expected.iloc[order], rtol=1e-14, atol=0.0)
 
 
-def test_to_portfolio_returns_preserves_nullable_aggregation_behavior() -> None:
-    """Date preparation must not widen the runtime's existing nullable conversion domain."""
-    weights, returns = _histories("Float64")
-    returns.loc[_DATES[2], "asset"] = pd.NA
-    # NumPy conversion of nullable arrays differs across supported pandas versions. Characterize
-    # the unchanged aggregation boundary, not a proposed new nullable-support policy.
-    contributions = returns.multiply(weights.shift(1)).to_numpy()
-    if contributions.dtype == object:
-        with pytest.raises(TypeError):
-            qis.to_portfolio_returns(weights.iloc[_ORDERS[2]], returns.iloc[_ORDERS[2]])
-    else:
-        expected = pd.Series([np.nan, 0.0, np.nan, 0.0, 0.1, 0.0], index=_DATES, name="portfolios")
-        actual = qis.to_portfolio_returns(weights.iloc[_ORDERS[2]], returns.iloc[_ORDERS[2]])
-        pd.testing.assert_series_equal(actual, expected.iloc[_ORDERS[2]], check_exact=True)
+@pytest.mark.parametrize("price_dtype", ["float64", "Float32", "Float64"])
+@pytest.mark.parametrize("weight_dtype", ["float64", "Float32", "Float64"])
+def test_to_portfolio_returns_aggregates_nullable_floats(
+    price_dtype: str, weight_dtype: str,
+) -> None:
+    """Combine floating returns from prices with prior-close weights on the return grid."""
+    dates = _DATES[:5].tz_localize("UTC")
+    prices = pd.DataFrame(
+        {"a": [16., 20., np.nan, 24., 30.], "b": [8., np.nan, 16., 12., 18.]},
+        index=dates, dtype=price_dtype,
+    )
+    weights = pd.DataFrame(
+        {"b": [0.5, 0.75, 0.5, 0.75, 0.5], "a": [0.5, 0.25, 0.5, 0.25, 0.5]},
+        index=dates, dtype=weight_dtype,
+    ).iloc[[4, 2, 0, 3, 1]]
+    returns = qis.to_returns(prices, is_log_returns=False, ffill_nans=False).iloc[[2, 0, 4, 1, 3]]
+    original = weights.copy(), returns.copy()
+    dtype = "float32" if price_dtype == weight_dtype == "Float32" else "float64"
+    expected = pd.Series(
+        [np.nan, 0.125, np.nan, -0.125, 0.4375], index=dates, dtype=dtype, name="portfolios",
+    )
+
+    actual = qis.to_portfolio_returns(weights, returns)
+
+    pd.testing.assert_series_equal(actual, expected.reindex(returns.index), check_exact=True)
+    pd.testing.assert_frame_equal(weights, original[0], check_exact=True)
+    pd.testing.assert_frame_equal(returns, original[1], check_exact=True)
 
 
 @pytest.mark.parametrize(
