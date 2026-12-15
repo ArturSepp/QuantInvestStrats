@@ -12,6 +12,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `bootstrap_data` and `bootstrap_price_data` raise `ValueError` for supplied bootstrap
   indices without separate row and draw axes. Supply a two-dimensional array with one
   column for a single draw.
+- `to_portfolio_returns` and `portfolio_returns_to_nav` accept pandas nullable `Float32`
+  and `Float64` in floating-point panels.
 
 ## [6.3.5] - 2026-12-14
 
