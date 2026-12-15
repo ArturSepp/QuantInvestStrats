@@ -32,6 +32,20 @@ from qis.portfolio.risk.factor_model import (
 )
 
 
+def _factor_working_panel(panel: pd.DataFrame) -> pd.DataFrame:
+    """Use NumPy NaNs for nullable floats before mean adjustment or moment estimation."""
+    nullable_floats = (pd.Float32Dtype, pd.Float64Dtype)
+    floating_dtypes = (np.dtype('float16'), np.dtype('float32'), np.dtype('float64'),
+                       pd.Float32Dtype(), pd.Float64Dtype())
+    dtypes = panel.dtypes
+    if any(isinstance(dtype, nullable_floats) for dtype in dtypes) and all(
+            dtype in floating_dtypes for dtype in dtypes):
+        numpy_dtypes = [getattr(dtype, 'numpy_dtype', dtype) for dtype in dtypes]
+        values = panel.to_numpy(dtype=np.result_type(*numpy_dtypes), na_value=np.nan)
+        return pd.DataFrame(values, index=panel.index, columns=panel.columns, copy=False)
+    return panel
+
+
 class EwmLinearModel(LinearModel):
     """
     linear factor model with exponentially weighted time-varying loadings.
@@ -59,9 +73,11 @@ class EwmLinearModel(LinearModel):
         """Estimate time series EWM betas using exponential weighting.
 
         The loadings dated t solve the EWM least-squares problem on the returns up to and
-        including t. ``x`` and ``y`` are left unchanged: any mean adjustment is applied to
-        copies used for estimation only, so ``get_factor_alpha`` and ``get_model_ewm_r2`` work on
-        the returns as supplied.
+        including t. Dense factor and asset return panels support pandas nullable ``Float32``
+        and ``Float64`` columns. Every column in a nullable panel must use one of those dtypes
+        or NumPy ``float16``, ``float32``, or ``float64``.
+        The fitted model retains the supplied ``x`` and ``y`` for ``get_factor_alpha`` and
+        ``get_model_ewm_r2``.
 
         Args:
             span: Span for EWM calculation; overrides ``ewm_lambda`` when given.
@@ -85,8 +101,8 @@ class EwmLinearModel(LinearModel):
         if not self.x.index.equals(self.y.index):
             raise ValueError("x and y pandas index labels and order must match exactly")
 
-        x = self.x
-        y = self.y
+        x = _factor_working_panel(self.x)
+        y = _factor_working_panel(self.y)
         if span is not None:
             ewm_lambda = 1.0 - 2.0 / (span + 1.0)
         if mean_adj_type != MeanAdjType.NONE:
