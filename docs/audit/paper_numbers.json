@@ -1,6 +1,6 @@
 {
   "generated_by": "tools/paper_audit.py",
-  "measured_at_commit": "35b03094ec96d42b6d669bbdc0e226c1ae7afdd2",
+  "measured_at_commit": "6ce98dec355eb8b7b40f1dc34cc82c4384d5a7ef",
   "note": "every number paper.md quotes. Regenerate with python tools/paper_audit.py; the package paper-audit test fails when this file and the repository disagree.",
   "metrics": {
     "active_months": {
@@ -28,16 +28,16 @@
       "paper_phrase": null
     },
     "backtester_nonblank_lines": {
-      "value": 411,
+      "value": 437,
       "how": "nonblank lines of src/qis/portfolio/backtester.py",
       "live": true,
       "paper_phrase": null
     },
     "backtester_physical_lines": {
-      "value": 460,
+      "value": 491,
       "how": "physical lines of src/qis/portfolio/backtester.py",
       "live": true,
-      "paper_phrase": "backtester is 460 lines"
+      "paper_phrase": "backtester is 491 lines"
     },
     "capability_groups": {
       "value": 14,
@@ -46,13 +46,13 @@
       "paper_phrase": "14 capability groups"
     },
     "collected_tests": {
-      "value": 9839,
+      "value": 9863,
       "how": "pytest --collect-only -q, summed over files, core install",
       "live": false,
       "paper_phrase": null
     },
     "commits": {
-      "value": 1229,
+      "value": 1234,
       "how": "git rev-list --count HEAD",
       "live": false,
       "paper_phrase": null
