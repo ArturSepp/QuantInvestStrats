@@ -20,6 +20,9 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `Float64` columns, optionally mixed with NumPy `float16`, `float32`, or `float64`
   columns. `estimate_ewm_factor_model` uses this support for the log-return panels
   produced by its existing price conversion.
+- `PortfolioData.compute_realized_pnl`, smoothed `get_factor_alpha` and
+  `get_model_residuals_corrs` now handle nullable floating-point panels retained
+  by backtests and fitted factor models.
 
 ## [6.3.5] - 2026-12-14
 

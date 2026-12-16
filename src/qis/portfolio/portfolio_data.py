@@ -49,7 +49,7 @@ import pandas as pd
 from qis.portfolio.attribution.group_exposures import (
     aggregate_grouped_data, split_grouped_data,
 )
-from qis.utils._pandas_compat import infer_freq as _infer_freq
+from qis.utils._pandas_compat import float_working_panel, infer_freq as _infer_freq
 import seaborn as sns
 import matplotlib.pyplot as plt
 from numba import njit
@@ -858,8 +858,10 @@ class PortfolioData:
         return attribution
 
     def compute_realized_pnl(self, time_period: TimePeriod = None) -> Tuple[pd.DataFrame, ...]:
-        avg_costs, realized_pnl, mtm_pnl, trades = compute_realized_pnl(prices=self.prices.to_numpy(),
-                                                                        units=self.units.to_numpy())
+        avg_costs, realized_pnl, mtm_pnl, trades = compute_realized_pnl(
+            prices=float_working_panel(self.prices).to_numpy(),
+            units=float_working_panel(self.units).to_numpy(),
+        )
         avg_costs = pd.DataFrame(avg_costs, index=self.prices.index, columns=self.prices.columns)
         realized_pnl = pd.DataFrame(realized_pnl, index=self.prices.index, columns=self.prices.columns)
         mtm_pnl = pd.DataFrame(mtm_pnl, index=self.prices.index, columns=self.prices.columns)

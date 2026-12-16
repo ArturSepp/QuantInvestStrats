@@ -23,6 +23,7 @@ from typing import Optional, Union
 # qis
 import qis as qis
 from qis import TimePeriod
+from qis.utils._pandas_compat import float_working_panel
 import qis.utils.df_ops as dfo
 import qis.perfstats.returns as ret
 import qis.models.linear.ewm as ewm
@@ -30,20 +31,6 @@ from qis.models.linear.ewm import MeanAdjType, InitType
 from qis.portfolio.risk.factor_model import (
     LinearModel, compute_benchmarks_beta_attribution_from_prices,
 )
-
-
-def _factor_working_panel(panel: pd.DataFrame) -> pd.DataFrame:
-    """Use NumPy NaNs for nullable floats before mean adjustment or moment estimation."""
-    nullable_floats = (pd.Float32Dtype, pd.Float64Dtype)
-    floating_dtypes = (np.dtype('float16'), np.dtype('float32'), np.dtype('float64'),
-                       pd.Float32Dtype(), pd.Float64Dtype())
-    dtypes = panel.dtypes
-    if any(isinstance(dtype, nullable_floats) for dtype in dtypes) and all(
-            dtype in floating_dtypes for dtype in dtypes):
-        numpy_dtypes = [getattr(dtype, 'numpy_dtype', dtype) for dtype in dtypes]
-        values = panel.to_numpy(dtype=np.result_type(*numpy_dtypes), na_value=np.nan)
-        return pd.DataFrame(values, index=panel.index, columns=panel.columns, copy=False)
-    return panel
 
 
 class EwmLinearModel(LinearModel):
@@ -101,8 +88,8 @@ class EwmLinearModel(LinearModel):
         if not self.x.index.equals(self.y.index):
             raise ValueError("x and y pandas index labels and order must match exactly")
 
-        x = _factor_working_panel(self.x)
-        y = _factor_working_panel(self.y)
+        x = float_working_panel(self.x)
+        y = float_working_panel(self.y)
         if span is not None:
             ewm_lambda = 1.0 - 2.0 / (span + 1.0)
         if mean_adj_type != MeanAdjType.NONE:

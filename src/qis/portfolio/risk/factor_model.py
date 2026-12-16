@@ -33,6 +33,7 @@ import warnings
 from dataclasses import dataclass
 from typing import Union, Dict, Literal, Tuple, Optional
 # qis
+from qis.utils._pandas_compat import float_working_panel
 from qis.utils.dates import TimePeriod, find_upto_date_from_datetime_index
 from qis.utils.struct_ops import merge_lists_unique
 import qis.models.linear.ewm as ewm
@@ -263,7 +264,7 @@ class LinearModel:
             explained_returns = explained_returns.add(explained_return)
         factor_alpha = y.subtract(explained_returns)
         if span is not None:
-            factor_alpha = ewm.compute_ewm(data=factor_alpha, span=span)
+            factor_alpha = ewm.compute_ewm(data=float_working_panel(factor_alpha), span=span)
         return factor_alpha, explained_returns
 
     def get_model_ewm_r2(self, span: int = 52, lag: Literal[0, 1] = 0) -> pd.DataFrame:
@@ -314,8 +315,9 @@ class LinearModel:
             the mean of its correlations with the other assets. ``avg_corr`` is NaN for a single
             asset.
         """
-        residuals, explained_returns = self.get_factor_alpha(lag=0)
-        corr = ewm.compute_ewm_covar(residuals.to_numpy(), span=span, is_corr=True)
+        residuals, _ = self.get_factor_alpha(lag=0)
+        values = float_working_panel(residuals).to_numpy()
+        corr = ewm.compute_ewm_covar(values, span=span, is_corr=True)
         off_diagonal = np.where(np.eye(corr.shape[0], dtype=bool), np.nan, corr)
         with warnings.catch_warnings():  # a single asset has no off-diagonal correlation
             warnings.simplefilter('ignore', RuntimeWarning)

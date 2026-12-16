@@ -3,7 +3,26 @@
 import warnings
 from typing import Optional
 
+import numpy as np
 import pandas as pd
+
+
+def float_working_panel(panel: pd.DataFrame) -> pd.DataFrame:
+    """Represent dense nullable floats with NumPy NaNs for numerical kernels.
+
+    Preserve labels and common floating precision. Native panels and panels outside
+    the supported floating dtypes pass through unchanged.
+    """
+    nullable_floats = (pd.Float32Dtype, pd.Float64Dtype)
+    floating_dtypes = (np.dtype('float16'), np.dtype('float32'), np.dtype('float64'),
+                       pd.Float32Dtype(), pd.Float64Dtype())
+    dtypes = panel.dtypes
+    if any(isinstance(dtype, nullable_floats) for dtype in dtypes) and all(
+            dtype in floating_dtypes for dtype in dtypes):
+        numpy_dtypes = [getattr(dtype, 'numpy_dtype', dtype) for dtype in dtypes]
+        values = panel.to_numpy(dtype=np.result_type(*numpy_dtypes), na_value=np.nan)
+        return pd.DataFrame(values, index=panel.index, columns=panel.columns, copy=False)
+    return panel
 
 
 def infer_freq(index) -> Optional[str]:
