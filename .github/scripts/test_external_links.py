@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 import check_external_links as checker
+import check_new_references as reference_checker
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -54,6 +55,36 @@ class ExternalLinkTests(unittest.TestCase):
             ["broken", "broken", "deferred", "deferred", "broken", "ok"],
         )
         self.assertEqual(results[2]["sphinx"], records[2])
+
+    def test_rendered_github_heading_permalink(self):
+        github_blob = "https://github.com/owner/repo/blob/main/guide"
+        encoded_blob = "https://github.com/owner/repo/%62lob/main/guide%2Erst"
+        permalink = b'<a id="user-content-funded-portfolio" href="#funded-portfolio"></a>'
+        unpaired = b'<a id="user-content-funded-portfolio"></a><a href="#funded-portfolio"></a>'
+        wrong_link = permalink.replace(b'href="#funded-portfolio"', b'href="#other"')
+        cases = (
+            (f"{github_blob}.md#funded%2Dportfolio", permalink, "ok"),
+            (f"{github_blob}.mkdn#funded-portfolio", permalink, "ok"),
+            (f"{encoded_blob}#funded-portfolio", permalink, "ok"),
+            (f"{github_blob}#funded-portfolio", permalink, "ok"),
+            (f"{github_blob}.md#missing", permalink, "broken"),
+            (f"{github_blob}.md#funded-portfolio", wrong_link, "broken"),
+            (f"{github_blob}.md#funded-portfolio", unpaired, "broken"),
+            ("https://github.com.example/owner/repo/blob/main/guide.md#funded-portfolio",
+             permalink, "broken"),
+            ("https://github.com/owner/repo/raw/main/guide.md#funded-portfolio",
+             permalink, "broken"),
+        )
+        with patch.object(reference_checker, "urlopen") as open_url, patch.object(
+            reference_checker.time, "sleep"
+        ):
+            response = open_url.return_value.__enter__.return_value
+            response.headers = {"Content-Type": "text/html"}
+            for url, body, expected in cases:
+                with self.subTest(url=url, body=body):
+                    response.geturl.return_value = url.split("#", 1)[0]
+                    response.read.return_value = body
+                    self.assertEqual(reference_checker.inspect_url(url)["status"], expected)
 
     def test_sphinx_service_unavailable_remains_visible(self):
         record = {"uri": self.address + "/outage", "status": "ignored",
