@@ -194,8 +194,12 @@ Pure, stateless functions on plain price/return Series:
 
 **Hedged return.** `local_return*(1 + fx_return) + (1 - h)*fx_return - h*kappa`,
 where `kappa=f/(1+f)` uses opening cash quotes and `h` is the opening principal hedge.
-The local gain remains exposed to terminal spot. Typed results retain a missing first return;
-synthetic indices require explicit normalization.
+The local gain remains exposed to terminal spot. When the opening hedge is exactly zero,
+there is no forward cost. Unhedged reference returns can start before the first local
+rate quote. A missing hedge ratio or a nonzero hedge without a premium leaves the
+foreign asset's return missing. Reference excess still needs reference cash, and local
+excess and forward payoffs still need local cash. Typed results retain a missing first
+return. Synthetic indices require explicit normalization.
 
 **Hedge strategies** (from EWMA vol/beta and annualised short-forward cost):
 `annualised_cost = kappa / tau`, where `tau` is the ACT/365F year fraction from the

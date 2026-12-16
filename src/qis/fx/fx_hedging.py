@@ -118,8 +118,11 @@ def _hedged_simple_return(local_return: pd.Series, fx_return: pd.Series,
                           is_log_premium: bool = False) -> pd.Series:
     """Shared arithmetic principal-hedge kernel; all inputs are interval-end aligned."""
     cost = _compute_forward_hedge_cost(opening_premium, is_log_premium)
+    # No forward was traded at an explicit zero hedge. Avoid 0 * NaN before
+    # local rate inception without supplying a quote for any other payoff.
+    hedge_cost = (opening_hedge * cost).mask(opening_hedge.eq(0.0).fillna(False), 0.0)
     return (local_return * (1.0 + fx_return) + (1.0 - opening_hedge) * fx_return
-            - opening_hedge * cost)
+            - hedge_cost)
 
 
 def compute_performance_of_local_ccy_asset_in_reference_ccy(asset_price_local_ccy: pd.Series,
@@ -170,8 +173,8 @@ def compute_performance_of_local_ccy_asset_in_reference_ccy(asset_price_local_cc
     Raises:
         TypeError: Hedge ratio is not a supported numeric scalar or Series (bool is excluded).
         ValueError: A supplied simple forward gross factor is nonpositive, or a
-            log-output payoff has nonpositive terminal wealth. NaNs remaining
-            after the alignment and forward-fill policy stay missing.
+            log-output payoff has nonpositive terminal wealth. A missing opening
+            premium masks the return unless the opening hedge is exactly zero.
     """
     # Convert hedge_ratio to time series without changing the existing Series path.
     if isinstance(hedge_ratio, pd.Series):

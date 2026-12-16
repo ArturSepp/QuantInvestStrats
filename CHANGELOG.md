@@ -7,7 +7,14 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.3.6] - 2026-12-16
+
 ### Fixed
+
+- Unhedged reference-currency returns and NAVs now retain valid observations
+  before the local rate history starts. An explicit zero opening hedge incurs
+  no forward cost. Nonzero hedges still require an opening premium, and
+  reference excess returns still require reference cash.
 
 - `bootstrap_data` and `bootstrap_price_data` raise `ValueError` for supplied bootstrap
   indices without separate row and draw axes. Supply a two-dimensional array with one
