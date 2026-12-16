@@ -10,23 +10,32 @@ import time
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import unquote, urldefrag
+from urllib.parse import unquote, urldefrag, urlsplit
 from urllib.request import Request, urlopen
 
 MAX_BODY = 4 * 1024 * 1024
 
 
 class Anchors(HTMLParser):
-    """Collect static anchors, using the same rendered IDs a link checker can see."""
+    """Collect static IDs and matching fragments from prefixed permalinks."""
 
     def __init__(self):
         super().__init__()
         self.names = set()
+        self.prefixed_permalinks = set()
 
     def handle_starttag(self, tag, attrs):
         for name, value in attrs:
             if name in {"id", "name"} and value:
                 self.names.add(value)
+        if tag != "a":
+            return
+        attributes = dict(attrs)
+        href = attributes.get("href") or ""
+        if href.startswith("#"):
+            fragment = unquote(href[1:])
+            if attributes.get("id") == f"user-content-{fragment}":
+                self.prefixed_permalinks.add(fragment)
 
 
 def added_urls(patch):
@@ -72,8 +81,19 @@ def inspect_url(url):
                 return {"url": url, "status": "deferred", "reason": "large HTML requires review"}
             parser = Anchors()
             parser.feed(body.decode("utf-8", "replace"))
-            if unquote(fragment) in parser.names:
+            anchor = unquote(fragment)
+            if anchor in parser.names:
                 return {"url": url, "status": "ok"}
+            if anchor in parser.prefixed_permalinks:
+                page = urlsplit(response.geturl())
+                path_parts = page.path.split("/", 5)
+                if (
+                    page.hostname == "github.com"
+                    and len(path_parts) == 6
+                    and unquote(path_parts[3]) == "blob"
+                    and path_parts[5]
+                ):
+                    return {"url": url, "status": "ok"}
             last = f"static anchor #{fragment} not found"
         except HTTPError as error:
             if error.code not in {404, 410}:
