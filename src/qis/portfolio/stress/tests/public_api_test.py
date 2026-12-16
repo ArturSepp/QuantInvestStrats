@@ -31,6 +31,12 @@ def test_public_portfolio_contract():
         "StressReportConfig",
         "StressReportArtifacts",
         "generate_portfolio_stress_report",
+        "FactorExposureSpec",
+        "FactorExposureResult",
+        "compute_factor_exposure",
+        "FactorExposureReportConfig",
+        "iter_factor_exposure_pages",
+        "generate_factor_exposure_report",
     )
     for name in names:
         assert getattr(stress, name) is getattr(portfolio, name)

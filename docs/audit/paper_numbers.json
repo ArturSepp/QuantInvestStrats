@@ -1,6 +1,6 @@
 {
   "generated_by": "tools/paper_audit.py",
-  "measured_at_commit": "6ce98dec355eb8b7b40f1dc34cc82c4384d5a7ef",
+  "measured_at_commit": "eb833a67307e8d0bb0d9708051b4f0dfbe467cfc",
   "note": "every number paper.md quotes. Regenerate with python tools/paper_audit.py; the package paper-audit test fails when this file and the repository disagree.",
   "metrics": {
     "active_months": {
@@ -46,13 +46,13 @@
       "paper_phrase": "14 capability groups"
     },
     "collected_tests": {
-      "value": 9863,
+      "value": 9941,
       "how": "pytest --collect-only -q, summed over files, core install",
       "live": false,
       "paper_phrase": null
     },
     "commits": {
-      "value": 1234,
+      "value": 1240,
       "how": "git rev-list --count HEAD",
       "live": false,
       "paper_phrase": null
@@ -94,10 +94,10 @@
       "paper_phrase": null
     },
     "core_symbols": {
-      "value": 187,
+      "value": 193,
       "how": "len(qis.api.core_api_names())",
       "live": true,
-      "paper_phrase": "documented core of 187 symbols"
+      "paper_phrase": "documented core of 193 symbols"
     },
     "exported_module_bindings": {
       "value": 10,
@@ -106,10 +106,10 @@
       "paper_phrase": null
     },
     "exported_symbols": {
-      "value": 509,
+      "value": 515,
       "how": "len(qis.__all__)",
       "live": true,
-      "paper_phrase": "holds 509 names"
+      "paper_phrase": "holds 515 names"
     },
     "first_commit_month": {
       "value": "2022-12",

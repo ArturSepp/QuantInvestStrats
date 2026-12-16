@@ -198,6 +198,46 @@ from qis import StressReportConfig, generate_portfolio_stress_report
 The renderer takes the completed result and optional plain-data diagnostics. It
 does not access the portfolio's payoffs, refit a model or obtain prices.
 
+## Selecting one factor in a funded portfolio
+
+Reuse the two-factor model and quote above. Select Credit while keeping the
+Credit EM channel in the covariance. An unspecified anchor lets that second
+factor move in the conditional comparison. A zero anchor fixes it.
+
+```python
+from dataclasses import replace
+import qis
+
+funded = replace(portfolio, holdings=(
+    PortfolioHolding("fund", "Bond fund", 1_000.0,
+                     (InstrumentLeg(InstrumentType.DELTA_1, "actual_contract", 1.0),)),
+))
+moves = {"down": -0.10, "up": 0.10}
+request = StressScenarios(pd.DataFrame({"Credit": moves}), convention=ShockConvention.SIMPLE)
+axis = np.arange(-20, 21) / 100
+curve = StressScenarios(pd.DataFrame({"Credit": axis}, index=axis),
+                        mode=ScenarioMode.CONDITIONAL, convention=ShockConvention.SIMPLE)
+stress = run_portfolio_stress_test(funded, request, factor_grids={"credit_path": curve})
+spec = qis.FactorExposureSpec(factor="Credit", grid_key="credit_path", shocks=moves,
+                              headline="up", channel_factor="Credit EM")
+exposure = qis.compute_factor_exposure(stress, spec)
+assert np.isclose(exposure.portfolio.direct, 1.0)
+assert np.isclose(exposure.portfolio.total, 1.4)
+assert np.isclose(exposure.scenarios.at["down", "conditional"], 0.90**1.4 - 1.0)
+config = qis.FactorExposureReportConfig(portfolio_name="Synthetic bond portfolio")
+# Use a fresh path to save the PDF, tables and manifest.
+# files = qis.generate_factor_exposure_report(exposure, output_dir, config)
+```
+
+Each row of the optional `history` frame is indexed by holding ID and contains
+`frequency` (ME or QE), `periods`, `last_return`, `observed` and `fitted`.
+Compute both slopes on the holding's own matched sample. Without those inputs
+the brief displays current exposures. For a partial portfolio, supply `coverage`
+indexed by source holding ID with `name`, signed `weight`, `status` (modelled,
+fixed_cash or excluded) and an exclusion `reason`. The full denominator stays
+unchanged. Use `iter_factor_exposure_pages(exposure, config, start_page=2)` for
+embedding. Close each returned figure when finished.
+
 ## Application input contract
 
 An adapter should assemble the following before calling the generic engine:

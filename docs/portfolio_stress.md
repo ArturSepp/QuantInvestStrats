@@ -901,6 +901,48 @@ directory, to write point/log report packs. The example
 fits synthetic USD and EUR responses with the same observed-index regressor,
 verifies scalar P&L and portfolio R², and includes the account snapshot.
 
+### A selected factor in a multifactor model
+
+Use `compute_factor_exposure` when the question concerns one factor and the
+remaining risks still affect the outcome. It reads a completed
+`PortfolioStressResult` for funded, nonzero delta-one positions with one
+reference-currency response per holding. The model uses annual log-return
+covariance. Supply an atomic factor, an optional second channel, explicit
+scenario IDs and simple decimal shocks, and the key of a conditional
+simple-return grid with local bands. Include each named shock on that grid.
+Missing anchors are free to move under conditioning. Explicit zeros constrain them.
+
+Pass the selection as a `FactorExposureSpec`. The returned `FactorExposureResult`
+contains the portfolio and optional channel summaries, factor co-movements,
+holding contributions, scenario P&L, the full grid and reconciliation errors.
+In `holdings`, columns prefixed with `unit_` describe one unit of an investment.
+The unprefixed beta columns measure its signed contribution to the portfolio.
+Use `FactorExposureReportConfig` to supply labels, coverage and matched history.
+
+For a unit log shock to the target, `conditional_factor_shock` gives the
+conditional move of every factor. Multiply each loading by the corresponding
+move. The target contributes its direct loading, the channel contributes its
+own term, and Other collects the remaining terms. Their sum is total beta.
+A 0.20 direct loading and a 1.20 market loading with a 0.25 market response
+give a total of 0.50 when other terms vanish. At a signed portfolio weight
+of 40% the contribution is 0.20, displayed as 20.00%. The variance share is
+squared correlation with the target, including residual risk in the denominator.
+
+Fixed and conditional scenario returns use full revaluation. In this example,
+a 10% decline produces a conditional holding return of about −5.13%.
+Local beta gives the first-order approximation of −5.00%. The plotted band
+uses the stress horizon and the local risk at each scenario. It is not a
+confidence interval for the estimated loading.
+
+`generate_factor_exposure_report` writes a separate PDF, numerical CSVs and
+a manifest into a fresh directory. `iter_factor_exposure_pages` yields the
+same summary and holding figures with a caller-selected page offset.
+Optional observed and fitted slopes use the same native reporting periods.
+The common stress covariance still drives total beta. Quarterly observations
+must remain separate from monthly observations. The installed
+[portfolio example](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/docs/portfolio_stress.md#selecting-one-factor-in-a-funded-portfolio)
+demonstrates both attribution and exact scenario returns.
+
 ### Entry points and formulas
 
 | Quantity | Formula | qis entry point |

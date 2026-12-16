@@ -27,6 +27,12 @@ from qis.portfolio.stress.analytics import (
     run_portfolio_stress_test,
 )
 
+from qis.portfolio.stress.factor_exposure import (
+    FactorExposureSpec, FactorExposureResult, compute_factor_exposure,
+)
+from qis.portfolio.stress.factor_exposure_reporting import (
+    FactorExposureReportConfig, iter_factor_exposure_pages, generate_factor_exposure_report,
+)
 from qis.portfolio.stress.reporting import (
     StressReportArtifacts,
     StressReportConfig,

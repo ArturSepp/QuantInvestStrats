@@ -136,6 +136,8 @@ from qis.portfolio.stress import (
     PortfolioValuationResult, ResponseBasis, ScenarioMode, ShockConvention, StressScenarios,
     StressTestConfig, Underlying, run_portfolio_stress_test,
     StressReportArtifacts, StressReportConfig, generate_portfolio_stress_report,
+    FactorExposureSpec, FactorExposureResult, compute_factor_exposure,
+    FactorExposureReportConfig, iter_factor_exposure_pages, generate_factor_exposure_report,
     PortfolioAccounting, PositionRole, ReportingBasis, ResponseProvenance,
     HistorySource, ReturnBasis, HistoricalScenarioSelection, AccountAssetClass,
 )

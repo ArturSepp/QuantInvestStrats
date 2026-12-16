@@ -7,6 +7,15 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.4.0] - 2026-12-16
+
+### Added
+
+- Analyse one factor in a funded multifactor stress result with `compute_factor_exposure`.
+  The standalone report separates direct loadings from conditional co-movements,
+  lists signed holding contributions and preserves the original stress denominator.
+  `iter_factor_exposure_pages` supports embedding the figures in another document.
+
 ## [6.3.6] - 2026-12-16
 
 ### Fixed
