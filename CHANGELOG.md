@@ -16,6 +16,10 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   and `Float64` in floating-point panels.
 - `backtest_model_portfolio` accepts ordinary `float32` prices and pandas nullable
   `Float32` and `Float64` in price, dated target-weight, and carry panels.
+- `EwmLinearModel.fit` accepts dense return panels with pandas nullable `Float32` or
+  `Float64` columns, optionally mixed with NumPy `float16`, `float32`, or `float64`
+  columns. `estimate_ewm_factor_model` uses this support for the log-return panels
+  produced by its existing price conversion.
 
 ## [6.3.5] - 2026-12-14
 
