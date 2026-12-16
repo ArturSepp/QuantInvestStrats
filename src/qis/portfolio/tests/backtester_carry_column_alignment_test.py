@@ -1,11 +1,10 @@
-"""Named carry rates retain their asset identity before positional backtest execution."""
+"""Backtest input panels retain their alignment and accounting across representations."""
 
 import warnings
 
 import numpy as np
 import pandas as pd
 import pytest
-from numba.core.errors import TypingError
 
 import qis
 
@@ -182,8 +181,7 @@ def test_backtest_model_portfolio_preserves_carry_shape_rejection(width):
 
 @pytest.mark.parametrize("storage", ["nullable", "mixed"])
 @pytest.mark.parametrize("missing", [False, True])
-def test_backtest_model_portfolio_preserves_nullable_carry_conversion_rejection(storage, missing):
-    """Aligning labels does not promise a new object-array conversion for the Numba kernel."""
+def test_backtest_model_portfolio_applies_nullable_carry_by_asset(storage, missing):
     dates = pd.date_range("2026-01-01", periods=3)
     prices = pd.DataFrame(100.0, index=dates, columns=["A", "B"])
     carry = pd.DataFrame({"B": 0.0, "A": 0.365}, index=dates)
@@ -194,12 +192,68 @@ def test_backtest_model_portfolio_preserves_nullable_carry_conversion_rejection(
     if missing:
         carry.loc[dates[1], "A"] = pd.NA
     before = carry.copy(deep=True)
-    with pytest.raises(TypingError, match="nopython"):
-        qis.backtest_model_portfolio(
-            prices,
-            {"A": 1.0},
-            instruments_carry=carry,
-            rebalancing_freq="YE",
-            is_rebalanced_at_first_date=True,
-        )
+    result = qis.backtest_model_portfolio(
+        prices,
+        {"A": 1.0},
+        instruments_carry=carry,
+        rebalancing_freq="YE",
+        is_rebalanced_at_first_date=True,
+    )
+    # The missing rate contributes zero for that day. The held unit remains in A.
+    np.testing.assert_allclose(result.nav, [100.0, 100.0 if missing else 100.1,
+                                           100.1 if missing else 100.2])
+    pd.testing.assert_frame_equal(result.units, pd.DataFrame({"A": 1.0, "B": 0.0}, index=dates))
     pd.testing.assert_frame_equal(carry, before)
+
+
+@pytest.mark.parametrize(
+    ("price_dtype", "target_dtype", "carry_dtype"),
+    [
+        ("float64", "float64", "float64"),
+        ("float32", "float64", "float64"),
+        ("Float32", "float64", "float64"),
+        ("Float64", "float64", "float64"),
+        ("float64", "Float32", "float64"),
+        ("float64", "Float64", "float64"),
+        ("mixed", "Float32", "Float32"),
+    ],
+)
+def test_backtest_model_portfolio_rebalances_floating_panels_across_a_missing_quote(
+    price_dtype, target_dtype, carry_dtype
+):
+    dates = pd.date_range("2026-01-01", periods=4, tz="UTC", name="date")
+    prices = pd.DataFrame({"A": [100.0, np.nan, 120.0, 132.0], "B": 100.0}, index=dates)
+    prices = prices.astype({"A": "Float32"} if price_dtype == "mixed" else price_dtype)
+    targets = pd.DataFrame({"B": [0.75, 0.5], "A": [0.25, 0.5]}, index=dates[[1, 0]])
+    targets = targets.astype(target_dtype)
+    carry = pd.DataFrame({"B": 0.0, "A": [0.0, 0.0, 0.365, 0.0]}, index=dates)
+    carry = carry.astype(carry_dtype)
+    before_prices, before_targets, before_carry = (
+        prices.copy(deep=True), targets.copy(deep=True), carry.copy(deep=True)
+    )
+
+    with pytest.warns(UserWarning) as captured:
+        result = qis.backtest_model_portfolio(prices, targets, instruments_carry=carry)
+
+    assert [str(warning.message).split(":")[0] for warning in captured] == [
+        "weighted instruments ['A'] have no price on their traded date, first at 02Jan2026",
+        "held instruments ['A'] have missing quotes, first at 02Jan2026",
+    ]
+    # The rebalance trades B only; A keeps half a unit through the gap. Its next mark
+    # adds 10 to NAV and accrues 0.5 * 120 * (0.365 / 365) carry that day.
+    nav = pd.Series([100.0, 100.0, 110.06, 116.06], index=dates, name="Portfolio")
+    units = pd.DataFrame({"A": 0.5, "B": [0.5, 0.75, 0.75, 0.75]}, index=dates)
+    marked_holdings = pd.DataFrame({"A": [50.0, 50.0, 60.0, 66.0],
+                                   "B": [50.0, 75.0, 75.0, 75.0]}, index=dates)
+    pd.testing.assert_series_equal(result.nav, nav, rtol=0, atol=1e-8)
+    pd.testing.assert_frame_equal(result.units, units)
+    pd.testing.assert_frame_equal(result.weights, marked_holdings.div(nav, axis=0),
+                                  rtol=0, atol=1e-9)
+    pd.testing.assert_frame_equal(result.realized_costs, units * 0.0)
+    pnl = pd.DataFrame({"A": [0.0, 0.0, 0.1, 6.0 / 110.06], "B": 0.0}, index=dates)
+    pd.testing.assert_frame_equal(result.instrument_pnl, pnl, rtol=0, atol=1e-9)
+    pd.testing.assert_frame_equal(result.prices, before_prices)
+    pd.testing.assert_frame_equal(result.input_weights, before_targets.sort_index())
+    pd.testing.assert_frame_equal(prices, before_prices)
+    pd.testing.assert_frame_equal(targets, before_targets)
+    pd.testing.assert_frame_equal(carry, before_carry)

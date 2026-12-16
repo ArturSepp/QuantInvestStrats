@@ -14,6 +14,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   column for a single draw.
 - `to_portfolio_returns` and `portfolio_returns_to_nav` accept pandas nullable `Float32`
   and `Float64` in floating-point panels.
+- `backtest_model_portfolio` accepts ordinary `float32` prices and pandas nullable
+  `Float32` and `Float64` in price, dated target-weight, and carry panels.
 
 ## [6.3.5] - 2026-12-14
 

@@ -62,6 +62,22 @@ from qis.utils.struct_ops import assert_list_subset
 from qis.portfolio.portfolio_data import PortfolioData
 
 
+_NULLABLE_FLOATS = (pd.Float32Dtype, pd.Float64Dtype)
+_PANEL_FLOATS = (np.dtype('float32'), np.dtype('float64'), pd.Float32Dtype(), pd.Float64Dtype())
+
+
+def _backtest_panel_values(panel: Union[pd.DataFrame, pd.Series]) -> np.ndarray:
+    """Export nullable floating panels with NumPy NaNs and their common precision."""
+    if isinstance(panel, pd.DataFrame):
+        dtypes = panel.dtypes
+        if any(isinstance(dtype, _NULLABLE_FLOATS) for dtype in dtypes) and all(
+                dtype in _PANEL_FLOATS for dtype in dtypes):
+            numpy_dtypes = [getattr(dtype, 'numpy_dtype', dtype) for dtype in dtypes]
+            common_dtype = np.result_type(*numpy_dtypes)
+            return panel.to_numpy(dtype=common_dtype, na_value=np.nan)
+    return panel.to_numpy()
+
+
 def backtest_model_portfolio(prices: pd.DataFrame,
                              weights: Union[Dict[str, float], List[float], np.ndarray, pd.DataFrame, pd.Series],
                              rebalancing_freq: Optional[str] = 'QE',
@@ -86,7 +102,8 @@ def backtest_model_portfolio(prices: pd.DataFrame,
     Args:
         prices: instrument prices, columns are tickers. Costs, carry and fees are applied on
             this grid. A nonempty input must use a ``DatetimeIndex`` with unique, non-missing
-            timestamps. Rows are ordered chronologically on a local copy before any portfolio
+            timestamps. Float32 prices and pandas nullable Float32/Float64 panels are supported.
+            Rows are ordered chronologically on a local copy before any portfolio
             state is constructed; the caller-owned object is not modified. Missing quotes use
             the last observed price for valuation and carry only; existing units cannot trade
             until a quoted rebalance. Leading missing prices never create positions
@@ -95,7 +112,8 @@ def backtest_model_portfolio(prices: pd.DataFrame,
             column count. A fixed weight vector is applied at every date in
             ``rebalancing_freq``; a pd.DataFrame supplies its own rebalancing dates, which are
             ordered chronologically before validation and execution, and
-            ``rebalancing_freq`` is then ignored. The caller-owned object is not modified
+            ``rebalancing_freq`` is then ignored. Dated panels support nullable Float32/Float64.
+            The caller-owned object is not modified
         rebalancing_freq: calendar anchor for rebalancing when ``weights`` is a fixed vector,
             passed to :func:`generate_rebalancing_indicators`
         initial_nav: starting nav
@@ -107,7 +125,8 @@ def backtest_model_portfolio(prices: pd.DataFrame,
         management_fee: annualised fee accrued on nav
         instruments_carry: per-instrument carry, expressed on nav. Complete panels with unique
             ticker columns are aligned to ``prices.columns`` by name. Dated rows are ordered
-            chronologically on a local copy before alignment to ``prices``
+            chronologically on a local copy before alignment to ``prices``. Carry panels
+            support nullable Float32/Float64
         rebalancing_costs: proportional cost on traded notional, fractional units (0.0010 is
             10 bp). A float applies to every instrument and date; a Series indexed by ticker
             is per-instrument and constant in time; a DataFrame of dates x tickers is
@@ -221,7 +240,8 @@ def backtest_model_portfolio(prices: pd.DataFrame,
 
     # Check execution availability at the traded date, including any implementation lag.
     traded_dates = is_rebalancing[is_rebalancing == True].index
-    is_weighted = np.isclose(np.nan_to_num(portfolio_weights.to_numpy()), 0.0) == False
+    target_values = _backtest_panel_values(portfolio_weights)
+    is_weighted = ~np.isclose(np.nan_to_num(target_values), 0.0)
     is_unfunded = np.logical_and(prices.loc[traded_dates, :].isna().to_numpy(), is_weighted)
     if np.any(is_unfunded):
         unfunded = prices.columns[np.any(is_unfunded, axis=0)].to_list()
@@ -287,15 +307,26 @@ def backtest_model_portfolio(prices: pd.DataFrame,
             rebalancing_costs = np.full((len(prices.index), len(prices.columns)),
                                         float(rebalancing_costs))
 
-    nav, units, effective_weights, realized_costs = backtest_rebalanced_portfolio(prices=prices.to_numpy(),
-                                                                                  weights=portfolio_weights.to_numpy(),
-                                                                                  is_rebalancing=is_rebalancing.to_numpy(),
-                                                                                  funding_rate_dt=funding_rate_dt.to_numpy(),
-                                                                                  management_fee_dt=management_fee_dt.to_numpy(),
-                                                                                  instruments_carry_dt=instruments_carry_dt.to_numpy(),
-                                                                                  initial_nav=initial_nav,
-                                                                                  constant_trade_level=constant_trade_level,
-                                                                                  rebalancing_costs=rebalancing_costs)
+    working_prices = prices
+    price_dtypes = prices.dtypes
+    # Marks, held units, and costs share the price array's dtype in the compiled recurrence.
+    if all(dtype in _PANEL_FLOATS for dtype in price_dtypes) and (
+            any(isinstance(dtype, _NULLABLE_FLOATS) for dtype in price_dtypes)
+            or all(dtype == np.dtype('float32') for dtype in price_dtypes)):
+        working_prices = pd.DataFrame(prices.to_numpy(dtype=float, na_value=np.nan),
+                                      index=prices.index, columns=prices.columns, copy=False)
+
+    nav, units, effective_weights, realized_costs = backtest_rebalanced_portfolio(
+        prices=working_prices.to_numpy(),
+        weights=target_values,
+        is_rebalancing=is_rebalancing.to_numpy(),
+        funding_rate_dt=funding_rate_dt.to_numpy(),
+        management_fee_dt=management_fee_dt.to_numpy(),
+        instruments_carry_dt=_backtest_panel_values(instruments_carry_dt),
+        initial_nav=initial_nav,
+        constant_trade_level=constant_trade_level,
+        rebalancing_costs=rebalancing_costs,
+    )
 
     portfolio_nav = pd.Series(nav, index=prices.index)
     if ticker is not None:
@@ -314,7 +345,7 @@ def backtest_model_portfolio(prices: pd.DataFrame,
     # Attribute the whole resumed price move to the units held through the gap. Keep the raw
     # execution panel in PortfolioData so missing quotes remain visible to callers.
     portfolio_units = pd.DataFrame(units, index=prices.index, columns=prices.columns)
-    instrument_pnl = (prices.ffill().diff().multiply(portfolio_units.shift(1))
+    instrument_pnl = (working_prices.ffill().diff().multiply(portfolio_units.shift(1))
                       .divide(portfolio_nav.shift(1), axis=0).fillna(0.0))
     output_portfolio_data = PortfolioData(nav=portfolio_nav,
                                           units=portfolio_units,
