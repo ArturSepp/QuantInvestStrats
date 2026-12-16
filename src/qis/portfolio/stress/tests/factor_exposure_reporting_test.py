@@ -40,7 +40,9 @@ def test_standalone_bundle(market, tmp_path):
     assert len(manifest["hashes"]) == 1 + 3 + len(files.table_paths)
     for name, digest in manifest["hashes"].items():
         assert hashlib.sha256((path / name).read_bytes()).hexdigest() == digest
-    read = pd.read_csv(files.table_paths["holdings"], index_col=0, float_precision="round_trip")
+    # Preserve exact CSV round trips across pandas versions with different parser defaults.
+    converters = {key: float for key in source.select_dtypes(include="number")}
+    read = pd.read_csv(files.table_paths["holdings"], index_col=0, converters=converters)
     pd.testing.assert_frame_equal(read[source.columns], source, check_exact=True)
     pd.testing.assert_frame_equal(x.holdings, source)
     assert read.periods.tolist() == history.periods.tolist()
