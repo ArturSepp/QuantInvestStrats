@@ -87,3 +87,40 @@ def test_warmup_period_masks_each_asset_until_it_has_enough_returns(normalised: 
         assert np.isnan(matrix.loc['late', 'late']) == (date < late_first_warm)
         if date < late_first_warm:
             assert np.isnan(matrix.loc['early', 'late'])
+
+
+@pytest.mark.parametrize('dtype', ['Float32', 'Float64'])
+@pytest.mark.parametrize('normalised', [False, True])
+@pytest.mark.parametrize('demean', [False, True])
+def test_estimate_rolling_ewma_covar_accepts_nullable_prices(dtype, normalised, demean):
+    """Nullable storage preserves the first covariance and a late asset's complete history."""
+    dates = pd.date_range('2024-01-31', periods=6, freq='ME')
+    increments = np.array([0.1, -0.05, 0.025])
+    prices = pd.DataFrame(
+        100.0 * np.exp(np.outer(np.arange(len(dates)), increments)),
+        index=dates,
+        columns=[7, 'hedge', 'late'],
+    ).astype(dtype)
+    prices.loc[dates[:2], 'late'] = pd.NA
+    prices.loc[dates[4], 'late'] = pd.NA
+    before = prices.copy(deep=True)
+    options = dict(
+        returns_freq='ME', rebalancing_freq='ME', span=3, demean=demean,
+        is_apply_vol_normalised_returns=normalised, apply_an_factor=False,
+    )
+
+    actual = qis.estimate_rolling_ewma_covar(prices, **options)
+    ordinary = qis.estimate_rolling_ewma_covar(prices.astype(dtype.lower()), **options)
+    assert list(actual) == list(ordinary) == list(dates[1:])
+
+    # The first prior mean is zero, and only the first two assets have an observed return.
+    scale = (0.75 if demean else 1.0) * (1.0 if normalised else 0.5)
+    first = np.full((3, 3), np.nan)
+    first[:2, :2] = scale * np.outer(increments[:2], increments[:2])
+    pd.testing.assert_frame_equal(
+        actual[dates[1]], pd.DataFrame(first, index=prices.columns, columns=prices.columns),
+        rtol=3e-5, atol=1e-10,
+    )
+    for date in dates[1:]:
+        pd.testing.assert_frame_equal(actual[date], ordinary[date])
+    pd.testing.assert_frame_equal(prices, before)
