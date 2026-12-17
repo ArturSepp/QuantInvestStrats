@@ -116,22 +116,27 @@ def test_bootstrap_price_data_anchors_mixed_ragged_columns_independently(
     pd.testing.assert_frame_equal(prices, original)
 
 
-def test_bootstrap_price_data_resumes_after_sampled_missing_returns() -> None:
+@pytest.mark.parametrize("dtype", ["float64", "Float32", "Float64", "Int64"])
+@pytest.mark.parametrize("is_log_returns", [False, True])
+def test_bootstrap_price_data_resumes_after_sampled_missing_returns(
+    dtype: str, is_log_returns: bool,
+) -> None:
     """NumPy reconstruction keeps valid sampled returns after an interior gap."""
     prices = pd.DataFrame(
         {
-            "Complete": [100.0, 110.0, 121.0, 133.1, 146.41],
-            "Late": [np.nan, np.nan, 50.0, 55.0, 60.5],
+            "Complete": [80, 100, 110, 121, 121],
+            "Late": [np.nan, np.nan, 50, 55, 60],
         },
         index=DATES,
-    )
+    ).astype(dtype)
     original = prices.copy(deep=True)
     sampled_indexes: IntArray = np.array([[2], [0], [3]], dtype=np.int64)
+    # The late asset's first post-anchor draw is missing, then it grows by 60 / 55.
     expected = np.array(
         [
-            [146.4100, 60.50],
-            [161.0510, 60.50],
-            [177.1561, 66.55],
+            [121.0, 60.0],
+            [151.25, 60.0],
+            [151.25, 720.0 / 11.0],
         ]
     )
 
@@ -142,13 +147,14 @@ def test_bootstrap_price_data_resumes_after_sampled_missing_returns() -> None:
             bootstrap_output=BootstrapOutput.DF_TO_LIST_ARRAYS,
             num_samples=1,
             index_length=len(sampled_indexes),
+            is_log_returns=is_log_returns,
             bootstrapped_indices=sampled_indexes,
             init_to_end=True,
         ),
     )
     actual = _first_list_path(result)
 
-    np.testing.assert_allclose(actual, expected, rtol=1e-13, atol=1e-13)
+    np.testing.assert_allclose(actual, expected, rtol=2e-6 if dtype == "Float32" else 1e-13)
     pd.testing.assert_frame_equal(prices, original)
 
 

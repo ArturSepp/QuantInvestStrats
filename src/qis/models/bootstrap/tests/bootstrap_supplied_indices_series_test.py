@@ -31,14 +31,17 @@ PRICES = pd.Series([100.0, 101.0, 99.0, 102.0, 104.0, 103.0, 105.0, 107.0], inde
 INDICES = np.array([[0, 6], [3, 2], [5, 5], [1, 0], [6, 4]], dtype=np.int64)
 
 
-def test_bootstrap_data_accepts_a_series_for_list_output():
+@pytest.mark.parametrize('dtype', ['float64', 'Float32', 'Float64'])
+def test_bootstrap_data_accepts_a_series_for_list_output(dtype):
     """A Series resamples as a one-column panel."""
-    returns = PRICES.pct_change().dropna()
+    ordinary = PRICES.pct_change().dropna().astype(dtype.lower())
+    returns = ordinary.astype(dtype)
     sample = bootstrap_data(data=returns, bootstrapped_indices=INDICES)
     assert len(sample) == INDICES.shape[1]
     for m, path in enumerate(sample):
         assert path.shape == (INDICES.shape[0], 1)
-        np.testing.assert_array_equal(path[:, 0], returns.to_numpy()[INDICES[:, m]])
+        assert path.dtype == ordinary.dtype
+        np.testing.assert_array_equal(path[:, 0], ordinary.to_numpy()[INDICES[:, m]])
 
 
 def test_series_price_paths_follow_the_supplied_index_columns():
@@ -66,15 +69,34 @@ def test_bootstrap_data_rejects_supplied_indices_without_two_axes(bootstrap_outp
                        bootstrapped_indices=indices)
 
 
-def test_bootstrap_data_preserves_paired_rows_in_one_supplied_draw():
-    """A single draw can contain reordered and repeated rows across multiple assets."""
-    panel = pd.DataFrame({'a': [1.0, 2.0, 3.0], 'b': [10.0, np.nan, 30.0]})
+@pytest.mark.parametrize(
+    'left_dtype,right_dtype,output_dtype',
+    [
+        ('float64', 'float64', np.float64),
+        ('Float32', 'Float32', np.float32),
+        ('Float64', 'Float64', np.float64),
+        pytest.param('float64', 'Float32', np.float64, id='mixed'),
+    ],
+)
+def test_bootstrap_data_preserves_paired_rows_in_one_supplied_draw(
+    left_dtype, right_dtype, output_dtype,
+):
+    """A paired draw preserves missing positions and common floating precision."""
+    level = 3.0 + 2.0 ** -32  # Distinguishes float64 output from an intermediate float32 cast.
+    panel = pd.DataFrame({
+        'a': pd.Series([1.0, 2.0, level], dtype=left_dtype),
+        'b': pd.Series([10.0, np.nan, 30.0], dtype=right_dtype),
+    })
+    original = panel.copy(deep=True)
     indices = np.array([[2, 0], [1, 0], [2, 0]], dtype=np.int32)[:, :1]
     sample = bootstrap_data(data=panel, num_samples=8, bootstrapped_indices=indices)
 
     assert len(sample) == 1
-    np.testing.assert_array_equal(sample[0], [[3.0, 30.0], [2.0, np.nan], [3.0, 30.0]])
+    assert sample[0].dtype == np.dtype(output_dtype)
+    expected = [[output_dtype(level), 30.0], [2.0, np.nan], [output_dtype(level), 30.0]]
+    np.testing.assert_array_equal(sample[0], expected)
     np.testing.assert_array_equal(indices, [[2], [1], [2]])
+    pd.testing.assert_frame_equal(panel, original)
 
 
 def test_bootstrap_price_data_rejects_supplied_index_vector():

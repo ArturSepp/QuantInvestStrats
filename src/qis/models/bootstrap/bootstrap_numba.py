@@ -41,6 +41,7 @@ from typing import Union, Tuple, Dict, cast
 # qis
 import qis.utils.np_ops as npo
 import qis.perfstats.returns as ret
+from qis.utils._pandas_compat import float_working_panel
 
 FloatArray = np.ndarray[tuple[int, ...], np.dtype[np.float64]]
 
@@ -420,7 +421,8 @@ def bootstrap_data(data: Union[pd.Series, pd.DataFrame],
 
     Args:
         data: observations to resample, rows are dates. A Series is resampled as a one-column
-            panel under DF_TO_LIST_ARRAYS
+            panel under DF_TO_LIST_ARRAYS. That output supports nullable pandas Float32 and
+            Float64 in panels of these dtypes and NumPy float16, float32 or float64
         bootstrap_type: resampling scheme; see :class:`BootstrapType`
         bootstrap_output: shape of the result; see :class:`BootstrapOutput`
         num_samples: number of independent draws
@@ -463,7 +465,8 @@ def bootstrap_data(data: Union[pd.Series, pd.DataFrame],
 
     if bootstrap_output == BootstrapOutput.DF_TO_LIST_ARRAYS:
         # the kernel indexes rows of a two-dimensional array, so a Series becomes one column
-        data_np = data.to_frame().to_numpy() if isinstance(data, pd.Series) else data.to_numpy()
+        panel = data.to_frame() if isinstance(data, pd.Series) else data
+        data_np = float_working_panel(panel).to_numpy()
         bootstrap_sample = get_bootstrap_data_list(data_np=data_np,
                                                    bootstrapped_indices=bootstrapped_indices)
 
@@ -663,6 +666,8 @@ def bootstrap_price_data(prices: Union[pd.Series, pd.DataFrame],
 
     Args:
         prices: Price levels. A Series represents one asset; a DataFrame has one column per asset.
+            DF_TO_LIST_ARRAYS supports nullable prices such as pandas Float32, Float64 and Int64
+            when their returns meet the floating input contract of ``bootstrap_data``.
         bootstrap_type: resampling scheme; see :class:`BootstrapType`
         bootstrap_output: Shape of the result; see :class:`BootstrapOutput`. Series input supports
             either output mode; ``DF_TO_LIST_ARRAYS`` returns one-column arrays for that case.
