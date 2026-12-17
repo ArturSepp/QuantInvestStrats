@@ -7,6 +7,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- Support nullable floating observations in the list output of `bootstrap_data` and nullable
+  price panels that produce dense floating returns in the list output of `bootstrap_price_data`.
+
 ## [6.4.0] - 2026-12-16
 
 ### Added
