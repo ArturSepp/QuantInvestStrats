@@ -76,15 +76,53 @@ def test_to_finite_np_preserves_native_float32_promotion():
     np.testing.assert_array_equal(actual, [0.5, 0.25, 0.25])
 
 
+@pytest.mark.parametrize(
+    "left_dtype,right_dtype",
+    [("Float32", "Float32"), ("Float64", "Float64"), ("float64", "Float32")],
+)
+@pytest.mark.parametrize("clip", [True, False])
+def test_to_finite_np_maps_nullable_floating_frames(left_dtype, right_dtype, clip):
+    """Map missing values before clipping and retain common floating precision."""
+    precise = 0.5 + 2.0 ** -32
+    data = pd.DataFrame({
+        "left": pd.Series([precise, -2.0, np.inf], dtype=left_dtype),
+        "right": pd.Series([-0.0, pd.NA, 2.0], dtype=right_dtype),
+    })
+    before = data.copy(deep=True)
+    expected_low, expected_high = (-1.0, 1.0) if clip else (np.nan, np.nan)
+    expected = [
+        [0.5 if left_dtype == "Float32" else precise, -0.0],
+        [expected_low, 0.25],
+        [0.25, expected_high],
+    ]
+
+    actual = npo.to_finite_np(
+        data, fill_value=0.25, a_min=-1.0, a_max=1.0, is_min_max_clip_fill=clip
+    )
+    assert actual.dtype == np.float64
+    np.testing.assert_array_equal(actual, expected)
+    assert np.signbit(actual[0, 1])
+    actual[0, 0] = 99.0
+    pd.testing.assert_frame_equal(data, before)
+
+
 class _ArrayWithUfuncOverride(np.ndarray):
     def __array_ufunc__(self, *args, **kwargs):
         raise AssertionError("The native mapper does not dispatch Python ufunc overrides")
 
 
-@pytest.mark.parametrize("kind", ["nullable", "endian", "rank3", "subclass"])
+@pytest.mark.parametrize(
+    "kind", ["nullable_integer", "mixed_object", "endian", "rank3", "subclass"],
+)
 def test_to_finite_np_preserves_native_fallback_results_and_diagnostics(kind):
-    if kind == "nullable":
-        data = pd.DataFrame({"Asset": pd.Series([1.0, pd.NA], dtype="Float64")})
+    if kind in ("nullable_integer", "mixed_object"):
+        if kind == "nullable_integer":
+            data = pd.DataFrame({"Asset": [1, pd.NA], "Other": [1, 2]}, dtype="Int64")
+        else:
+            data = pd.DataFrame({
+                "Asset": pd.Series([1.0, pd.NA], dtype="Float64"),
+                "Other": pd.Series(["1", "2"], dtype=object),
+            })
         converted = data.to_numpy()
     else:
         data = np.array([1.0, np.nan], dtype=">f8" if kind == "endian" else "float64")

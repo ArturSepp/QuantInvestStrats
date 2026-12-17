@@ -143,6 +143,24 @@ def test_compute_portfolio_vol_uses_dated_returns_and_lagged_weights(order, annu
     pd.testing.assert_series_equal(actual, variance.reindex(shuffled.index))
 
 
+def test_compute_portfolio_vol_accepts_nullable_returns_and_weights():
+    """Nullable gaps retain zero-fill and weights still lag on the dated grid."""
+    dates = pd.date_range('2025-01-31', periods=3, freq='ME', tz='UTC', name='date')
+    returns = pd.DataFrame({
+        'A': pd.array([.1, -.03, .05], dtype='Float64'),
+        'B': pd.array([.02, pd.NA, -.01], dtype='Float32'),
+    }, index=dates)
+    weights = pd.DataFrame([[.6, .4], [pd.NA, .8], [.5, .5]], index=dates,
+                           columns=returns.columns, dtype='Float64').iloc[::-1]
+    # With decay .5, the lagged positions give monthly variances 0, .001318 and .000064.
+    expected = pd.Series([.000768, .015816, 0.0], index=weights.index)
+    actual = qis.compute_portfolio_vol(
+        returns, weights, ewm_lambda=.5, is_return_vol=False, annualize=True,
+    )
+
+    pd.testing.assert_series_equal(actual, expected, rtol=3e-7, atol=1e-12)
+
+
 @pytest.mark.parametrize('index', [
     pd.Index([2, 0, 1]),
     pd.DatetimeIndex(['2024-01-02', '2024-01-01', '2024-01-02']),
@@ -235,7 +253,8 @@ def test_undiversified_var_bounds_correlated_var_on_every_date() -> None:
         assert gap.min() >= -1e-15, column
 
 
-def test_var_functions_share_same_date_weights_and_covariance() -> None:
+@pytest.mark.parametrize('dtype', ['float64', 'Float64'])
+def test_var_functions_share_same_date_weights_and_covariance(dtype) -> None:
     """Both VaR figures on date t use w_t and the zero-seeded EWM covariance through t."""
     prices, weights = _synthetic_prices_and_switching_weights()
     returns = qis.to_returns(prices=prices, freq='B', is_log_returns=True)
@@ -247,18 +266,21 @@ def test_var_functions_share_same_date_weights_and_covariance() -> None:
         covars.append(state)
     w = weights.reindex(index=returns.index).to_numpy()
     expected_correlated = np.array([VAR99 * np.sqrt(x @ s @ x) for x, s in zip(w, covars)])
-    expected_undiversified = np.array([VAR99 * np.abs(x) @ np.sqrt(np.diag(s))
-                                       for x, s in zip(w, covars)])
+    expected_instruments = VAR99 * np.abs(w) * np.sqrt(np.diagonal(covars, axis1=1, axis2=2))
+    expected_undiversified = expected_instruments.sum(axis=1)
 
+    prices, weights = prices.astype(dtype), weights.astype(dtype)
     correlated = qis.compute_portfolio_correlated_var_by_groups(
         prices=prices, weights=weights, vol_span=33)['Total VAR']
     instrument_var, undiversified = qis.compute_portfolio_independent_var_by_ac(
         prices=prices, weights=weights, vol_span=33)
     np.testing.assert_allclose(correlated.to_numpy(), expected_correlated, rtol=1e-12, atol=0.0)
-    np.testing.assert_allclose(undiversified.to_numpy(), expected_undiversified,
+    np.testing.assert_allclose(undiversified.to_numpy(dtype=float), expected_undiversified,
                                rtol=1e-12, atol=1e-18)
-    np.testing.assert_allclose(instrument_var.sum(axis=1).to_numpy(), expected_undiversified,
+    np.testing.assert_allclose(instrument_var.to_numpy(dtype=float), expected_instruments,
                                rtol=1e-12, atol=1e-18)
+    pd.testing.assert_index_equal(instrument_var.index, returns.index)
+    pd.testing.assert_index_equal(instrument_var.columns, returns.columns)
 
     switch = returns.index.get_loc(pd.Timestamp('2022-09-01'))
     np.testing.assert_allclose(w[switch], [0.1, 0.1, 0.1])

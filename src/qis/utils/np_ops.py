@@ -20,6 +20,8 @@ from enum import Enum
 from typing import Union, Optional, Tuple, Callable
 from numba import njit
 
+from qis.utils._pandas_compat import float_working_panel
+
 
 @njit
 def np_apply_along_axis(func, axis: int, a: np.ndarray) -> np.ndarray:
@@ -216,11 +218,15 @@ def to_finite_np(data: Union[pd.Series, pd.DataFrame, np.ndarray],
                  a_max: Optional[float] = None,
                  is_min_max_clip_fill: bool = True  # will be filled at min or max
                  ) -> np.ndarray:
+    """Replace nonfinite values with the requested fill before applying optional bounds.
+
+    Dense DataFrames can mix pandas nullable Float32 and Float64 columns with NumPy float16,
+    float32 or float64 columns. Conversion uses the panel's common floating dtype before
+    applying the fill and bounds.
     """
-    map to finite numbers
-    note that pandas treans +/- inf differently than nan
-    """
-    if isinstance(data, pd.DataFrame) or isinstance(data, pd.Series):
+    if isinstance(data, pd.DataFrame):
+        data_np = float_working_panel(data).to_numpy()
+    elif isinstance(data, pd.Series):
         data_np = data.to_numpy()
     elif isinstance(data, np.ndarray):
         data_np = data.copy()
