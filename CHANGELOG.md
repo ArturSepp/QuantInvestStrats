@@ -7,6 +7,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- Support nullable floating columns in the dense log-return panel computed by
+  `estimate_rolling_ewma_covar`.
+
 ## [6.4.0] - 2026-12-16
 
 ### Added

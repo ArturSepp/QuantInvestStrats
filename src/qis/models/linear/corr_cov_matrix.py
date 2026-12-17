@@ -26,6 +26,7 @@ import qis.utils.dates as da
 import qis.plots.time_series as pts
 import qis.models.linear.ewm as ewm
 import qis.perfstats.returns as ret
+from qis.utils._pandas_compat import float_working_panel
 from qis.utils.annualisation import infer_annualisation_factor_from_df
 
 
@@ -59,6 +60,9 @@ def estimate_rolling_ewma_covar(prices: pd.DataFrame,
     reset the affected entries to zero (``NanBackfill.ZERO_FILL``), which keeps every matrix
     positive semi-definite.
 
+    The estimator supports pandas nullable ``Float32`` and ``Float64`` columns in the dense
+    floating-point log-return panel produced by price conversion.
+
     Args:
         prices: price levels, one column per asset. NaN is tolerated
         time_period: restrict the output to rebalancing dates on or after its start and on or
@@ -84,7 +88,7 @@ def estimate_rolling_ewma_covar(prices: pd.DataFrame,
         the columns of ``prices``
     """
     returns = ret.to_returns(prices=prices, is_log_returns=True, drop_first=True, freq=returns_freq)
-    returns_np = returns.to_numpy()
+    returns_np = float_working_panel(returns).to_numpy()
     if demean:
         # the EWM mean m_t includes x_t, so x_t - m_t = lambda (x_t - m_{t-1}): dividing by lambda
         # gives the one-step forecast error against the prior mean m_{t-1}. The mean is seeded at
