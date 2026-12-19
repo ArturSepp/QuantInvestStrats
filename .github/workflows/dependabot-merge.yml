@@ -35,7 +35,7 @@ jobs:
       checks: read
       statuses: read
     steps:
-      - uses: ArturSepp/ArturSepp/.github/actions/dependabot-merge@52a4b6f263bfda315a33576bbdbc8a97dfa6b628
+      - uses: ArturSepp/ArturSepp/.github/actions/dependabot-merge@65d9b75b2e48a239400fb118e0d0128888f4f434
         with:
           github-token: ${{ github.token }}
           apply: ${{ github.event_name != 'workflow_dispatch' || !inputs.dry_run }}
