@@ -70,3 +70,20 @@ def test_portfolio_returns_to_nav_aggregates_nullable_floats(
 
     pd.testing.assert_series_equal(nav, expected, check_exact=True)
     pd.testing.assert_frame_equal(contributions, original, check_exact=True)
+
+
+def test_nullable_contributions_export_once_without_an_object_matrix(monkeypatch) -> None:
+    """Avoid boxing an entire portfolio before exporting the numeric values."""
+    contributions = _contributions().astype({'a': 'Float32', 'b': 'Float64'})
+    export = contributions.to_numpy
+    dtypes = []
+
+    def record_export(*args, **kwargs):
+        values = export(*args, **kwargs)
+        dtypes.append(values.dtype)
+        return values
+
+    monkeypatch.setattr(contributions, 'to_numpy', record_export)
+    qis.portfolio_returns_to_nav(contributions)
+
+    assert dtypes == [np.dtype('float64')]

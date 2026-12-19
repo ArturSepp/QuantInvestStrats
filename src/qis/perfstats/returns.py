@@ -1399,16 +1399,16 @@ def long_short_to_relative_nav(long_price: pd.Series, short_price: pd.Series) ->
 
 def _portfolio_contribution_values(contributions: pd.DataFrame) -> np.ndarray:
     """Export nullable floating contributions with NumPy NaNs and their common dtype."""
-    values = contributions.to_numpy()
-    if values.dtype == object:
-        dtypes = contributions.dtypes
-        if all(dtype.kind == 'f' for dtype in dtypes) and any(
-            isinstance(dtype, (pd.Float32Dtype, pd.Float64Dtype)) for dtype in dtypes
-        ):
-            numpy_dtypes = [getattr(dtype, 'numpy_dtype', getattr(dtype, 'subtype', dtype))
-                            for dtype in dtypes]
-            values = contributions.to_numpy(dtype=np.result_type(*numpy_dtypes), na_value=np.nan)
-    return values
+    # Choose the dtype before export so pandas never boxes the entire nullable panel.
+    dtypes = contributions.dtypes
+    nullable = (pd.Float32Dtype, pd.Float64Dtype)
+    if any(isinstance(dtype, nullable) for dtype in dtypes) and all(
+        dtype.kind == 'f' for dtype in dtypes
+    ):
+        numpy_dtypes = [getattr(dtype, 'numpy_dtype', getattr(dtype, 'subtype', dtype))
+                        for dtype in dtypes]
+        return contributions.to_numpy(dtype=np.result_type(*numpy_dtypes), na_value=np.nan)
+    return contributions.to_numpy()
 
 
 def to_portfolio_returns(weights: pd.DataFrame,
