@@ -183,6 +183,7 @@ def generate_factor_exposure_report(
     Returns:
         PDF, CSVs, optional previews and the final manifest. No workbook is written.
     """
+    import matplotlib as mpl
     from matplotlib.backends.backend_pdf import PdfPages
     import matplotlib.pyplot as plt
 
@@ -202,7 +203,10 @@ def generate_factor_exposure_report(
         records.append({"name": name, "csv": path.relative_to(folder).as_posix(),
                         "index": list(frame.index.names), "columns": list(frame.columns),
                         "rows": len(frame)})
-    with PdfPages(pdf_path, metadata={"Title": config.portfolio_name}) as pdf:
+    # Matplotlib 3.8 and 3.9 warn on close if the first save fails. In 3.10+
+    # empty PDFs are already discarded and passing keep_empty is deprecated.
+    pdf_options = {"keep_empty": False} if mpl.__version_info__[:2] < (3, 10) else {}
+    with PdfPages(pdf_path, metadata={"Title": config.portfolio_name}, **pdf_options) as pdf:
         for title, fig in iter_factor_exposure_pages(exposure, config):
             try:
                 pdf.savefig(fig)

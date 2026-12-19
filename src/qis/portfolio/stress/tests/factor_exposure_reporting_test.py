@@ -70,4 +70,5 @@ def test_failed_publication(market, tmp_path, monkeypatch):
     with pytest.raises(OSError, match="cannot save"):
         qis.generate_factor_exposure_report(x, target)
     assert before == plt.get_fignums()
+    assert not (target / "factor_exposure_report.pdf").exists()
     assert not (target / "manifest.json").exists()
