@@ -17,7 +17,7 @@ frequencies, and ``compute_regime_mixture_covar_from_sample`` assembles the cova
 classified panel in one call: it estimates or takes the regime betas, converts ``idio_vol`` to
 per-period variances and inserts the benchmark row.
 
-The expression is equation (10) of Sepp and Kastenholz (2026), derived in their Appendix B. The
+The expression is equation (10) of Sepp and Kastenholz (2027), derived in their Appendix B. The
 residuals are uncorrelated across assets by construction, which overstates diversification when
 overlays share a strategy: the paper reads the mixture covariance as a weighting engine for the
 allocation and not as a risk forecast.
@@ -71,7 +71,7 @@ def compute_regime_mixture_covar(betas: pd.DataFrame,
                                  ) -> pd.DataFrame:
     """Annualised regime-mixture covariance by the law of total covariance.
 
-    Equation (10) of Sepp and Kastenholz (2026) from caller-supplied inputs. The default regime
+    Equation (10) of Sepp and Kastenholz (2027) from caller-supplied inputs. The default regime
     probabilities are the partition's population probabilities; with sample moments, pass the
     empirical frequencies, as ``compute_regime_mixture_covar_from_sample`` does.
 
@@ -260,7 +260,7 @@ def compute_regime_mixture_covar_from_sample(
 ) -> pd.DataFrame:
     """Annualised regime-mixture covariance of one complete classified panel.
 
-    Equation (10) of Sepp and Kastenholz (2026) in one call. The betas come from
+    Equation (10) of Sepp and Kastenholz (2027) in one call. The betas come from
     ``compute_regime_betas`` unless a frozen sheet is supplied, and ``compute_regime_mixture_covar``
     assembles the covariance with the empirical regime frequencies and the population benchmark
     moments of ``compute_sample_regime_moments``, all over the classified periods. The residual

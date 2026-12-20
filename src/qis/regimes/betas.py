@@ -11,7 +11,7 @@ spread is the non-linearity the regimes reveal.
 bootstrap, keeping the cross-section, and reclassifies the regimes inside each resample with the
 rule of ``qis.utils.quantile_buckets`` before re-estimating.
 
-In Sepp and Kastenholz (2026) the equality of the regime betas under the null is Proposition 3
+In Sepp and Kastenholz (2027) the equality of the regime betas under the null is Proposition 3
 (capture symmetry), the regime regression is equation (9), and the betas and ``idio_vol`` are
 columns of the input sheet, Table 3. The bootstrap defaults, blocks of mean length 12 and 2,000
 resamples with reclassification, are those of their Appendix D on monthly returns.

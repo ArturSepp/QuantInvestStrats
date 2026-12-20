@@ -5,7 +5,7 @@ myst:
       The convexity premium in qis: Gaussian and Student-t nulls of the regime Sharpe
       contributions, the premium and its benchmark-adjusted form, the portfolio aggregation
       identity, overlay blend frontiers, smart-diversification curves, the coverage floor,
-      regime betas and regime-mixture moments, mapped to Sepp and Kastenholz (2026).
+      regime betas and regime-mixture moments, mapped to Sepp and Kastenholz (2027).
 ---
 
 # The convexity premium and smart diversification
@@ -20,16 +20,16 @@ asset earned in the Bear, Normal and Bull periods of a benchmark. This chapter a
 Bear contribution correlation alone explains. When the asset and the benchmark are jointly
 Gaussian, every regime contribution is a closed form in the asset's Sharpe ratio and its
 correlation with the benchmark; the realised Bear contribution less that null is the *convexity
-premium* of Sepp and Kastenholz (2026). The premium adds up across the constituents of a
+premium* of Sepp and Kastenholz (2027). The premium adds up across the constituents of a
 portfolio with risk weights, which makes it the measure of what an overlay adds to a principal
 portfolio in the periods when the principal falls. The subpackage `qis.regimes` computes the nulls,
 the premia, their bootstrap intervals, regime betas and regime-mixture moments, and
 `qis.SmartDiversificationReport` draws the curves that trade the Bear contribution against the
 Sharpe ratio.
 
-Sepp and Kastenholz (2026), accepted by the *Journal of Investment Management*, name `qis` as the
+Sepp and Kastenholz (2027), accepted by the *Journal of Investment Management*, name `qis` as the
 implementation of their regime statistics, Gaussian null and mixture covariance. This chapter is
-its reference: the [correspondence section](#correspondence-with-sepp-and-kastenholz-2026) maps
+its reference: the [correspondence section](#correspondence-with-sepp-and-kastenholz-2027) maps
 the paper's notation, results and exhibits to the functions here and states the settings that
 reproduce its monthly analysis. The chapter's own examples are quarterly, the frequency of the
 long-run companion study (Sepp and Kastenholz, 2026, working paper).
@@ -117,7 +117,7 @@ buckets closed on the right, and a return equal to an interior edge in the lower
 
 ### The Gaussian null of the regime contributions
 
-**Proposition (Gaussian null, Sepp and Kastenholz 2026).** Let the asset and the benchmark
+**Proposition (Gaussian null, Sepp and Kastenholz 2027).** Let the asset and the benchmark
 returns of a period be jointly normal with means $\mu$, $\mu_b$, volatilities $\sigma$,
 $\sigma_b$ and correlation $\rho$, and let regime $g$ be the event
 $z_{g-1}<Z\le z_g$ with $z_g=\Phi^{-1}(q_g)$. The population regime contribution
@@ -260,7 +260,7 @@ puts returns on the edges; the quantile rule assigns them to the lower bucket.
 
 ### Aggregation across a portfolio
 
-**Proposition (aggregation identity, Sepp and Kastenholz 2026).** Let a portfolio hold constant
+**Proposition (aggregation identity, Sepp and Kastenholz 2027).** Let a portfolio hold constant
 weights $w_i$ on the regime grid, $r_{p,t}=\sum_i w_i r_{i,t}$, and let every asset and the
 portfolio be classified by the same benchmark. With risk weights
 $\omega_i=w_i\,\sigma_i/\sigma_p$,
@@ -354,7 +354,7 @@ overlay with `qis.backtest_model_portfolio`, rebalanced at `rebalancing_freq` (q
 default), with overlay weights from zero to `max_overlay_weight`. Two mixing rules are available:
 
 - `is_principal_weight_fixed=True` (default) keeps the principal at `principal_weight` and adds
-  the overlay on top, weights $(1, x)$: the stacked portfolio of Sepp and Kastenholz (2026). The
+  the overlay on top, weights $(1, x)$: the stacked portfolio of Sepp and Kastenholz (2027). The
   mix is levered, which suits an overlay that is an unfunded, excess-return strategy such as a
   futures programme. The backtest finances the leverage at a zero rate, so pass excess-of-cash
   NAVs for the principal and the overlays; on total-return NAVs every levered mix overstates its
@@ -375,7 +375,7 @@ not the arithmetic contribution that the null and the premium use. Pass
 put the curves in the coordinates of this chapter; the funded curves then match the closed-form
 frontier, up to the rebalancing dates discussed in the implementation notes.
 
-**Definition (smart diversifier, Sepp and Kastenholz 2026).** An overlay is a smart diversifier
+**Definition (smart diversifier, Sepp and Kastenholz 2027).** An overlay is a smart diversifier
 of a benchmark when the stacked portfolio, the benchmark at weight one plus the overlay, has a
 higher Sharpe ratio and a higher Bear contribution than the benchmark alone.
 
@@ -400,7 +400,7 @@ Multiply by $\mathrm{af}\,p_1$. $\square$
 
 For a benchmark that loses in its lowest bucket, $L_b<0$, the coverage of an overlay portfolio is
 $1-L_p/L_b$: zero for the benchmark alone and one for an overlay portfolio that offsets the
-Bear-regime loss in full. Sepp and Kastenholz (2026) maximise the Sharpe ratio of the stacked
+Bear-regime loss in full. Sepp and Kastenholz (2027) maximise the Sharpe ratio of the stacked
 portfolio subject to a coverage floor $\theta$,
 
 $$
@@ -449,7 +449,7 @@ selection that leaves the slope unbiased shrinks a within-regime correlation, be
 the benchmark's variance but not the residual's. `compute_regime_betas_bootstrap` resamples whole
 rows of the panel with the stationary block bootstrap, which keeps the cross-section, reclassifies
 each resample and re-estimates, and reports the standard deviation of the resampled betas.
-Sepp and Kastenholz (2026) state the Gaussian case as capture symmetry: the down- and up-capture
+Sepp and Kastenholz (2027) state the Gaussian case as capture symmetry: the down- and up-capture
 ratios practitioners compute are the regime slopes plus an intercept term, so they differ under
 the null whenever the asset has an alpha, while the regime betas do not.
 
@@ -460,7 +460,7 @@ in regime time the last Bear period carries the most weight among Bear periods h
 it occurred. Both recursions are seeded with the stream's full-sample mean (`InitType.MEAN`), so
 at a span far longer than the stream they return the equal-weighted estimates, and inside a
 backtest they must be evaluated on the data known at each decision date. They are the regime-time
-estimators of the live pipeline of Sepp and Kastenholz (2026), whose span of 40 regime-time
+estimators of the live pipeline of Sepp and Kastenholz (2027), whose span of 40 regime-time
 periods is the default; the unconditional Sharpe ratio, volatility and correlation of that
 pipeline stay in calendar time, with the EWM estimators of `qis.models`.
 
@@ -486,7 +486,7 @@ residuals contribute $v_i$ on the diagonal only. $\square$
 benchmark enters as an asset with unit betas and zero residual. With equal betas in every regime
 the first two terms reduce to $\beta_i\beta_j\operatorname{Var}(r_b)$, the single-factor
 covariance. The regime intercepts are discarded, as in the regime betas, and residual
-correlations are not modelled. This is the covariance that Sepp and Kastenholz (2026) build from
+correlations are not modelled. This is the covariance that Sepp and Kastenholz (2027) build from
 their input sheet for the coverage-floor program; they read it as a weighting engine for the
 allocation rather than a risk forecast, a limitation discussed below.
 
@@ -967,9 +967,11 @@ Implementation contracts that affect the numbers:
   per-period residual variances, the calendar-time EWMA of the squared pooled residuals, which the
   caller annualises.
 
-### Correspondence with Sepp and Kastenholz (2026)
+<a id="correspondence-with-sepp-and-kastenholz-2026"></a>
 
-Sepp and Kastenholz (2026) implement their regime statistics, Gaussian null and mixture
+### Correspondence with Sepp and Kastenholz (2027)
+
+Sepp and Kastenholz (2027) implement their regime statistics, Gaussian null and mixture
 covariance in `qis` and their allocation in `optimalportfolios`. The tables map the paper to this
 chapter. Equation numbers follow the accepted manuscript and may change in the typeset article;
 the definitions and propositions keep their names.
@@ -1027,7 +1029,7 @@ returns of the paper are licensed and are not redistributed.
 read a positive Bear contribution as crisis beta. The null makes the reading quantitative: a
 positive Bear contribution is expected of any asset with negative correlation, $-\kappa\rho>0$,
 and only the excess over $\pi_1\mathrm{SR}-\kappa\rho$ is a premium for convexity.
-[Sepp and Kastenholz (2026)](bibliography.md) use the premium to rank portfolio overlays by what
+[Sepp and Kastenholz (2027)](bibliography.md) use the premium to rank portfolio overlays by what
 they add to a principal portfolio in its worst periods, beyond what their correlation provides,
 and the aggregation identity to carry the ranking into portfolios. The benchmark-adjusted
 premium removes the part that comes from the benchmark's own tail shape, and the in-sample
@@ -1037,7 +1039,7 @@ A premium is not free. A long straddle earns a positive premium and pays for it 
 mean in the Normal regime; the Sharpe ratio, which the frontier keeps on the other axis, is where
 that cost shows. The smart-diversification curve displays both: an overlay is attractive when it
 moves the blend to the right, a better Bear contribution, without moving it down, the smart
-diversifier of Sepp and Kastenholz (2026). In return units the test is stricter: the sixth worked
+diversifier of Sepp and Kastenholz (2027). In return units the test is stricter: the sixth worked
 block's gold stack is a smart diversifier in Sharpe units and still deepens the Bear-regime loss,
 because it raises the volatility that the Bear contribution is measured against.
 
@@ -1062,7 +1064,7 @@ because it raises the volatility that the Bear contribution is measured against.
 - **Mixture covariance.** The regime-mixture covariance is a single-factor model with
   regime-dependent betas: it discards regime intercepts and ignores residual correlations,
   which can dominate the covariance of two assets with little benchmark exposure. Overlays that
-  share a strategy share their residuals: on the fund panel of Sepp and Kastenholz (2026) the
+  share a strategy share their residuals: on the fund panel of Sepp and Kastenholz (2027) the
   one-factor residuals correlate at 0.66 within the trend followers and 0.58 within the
   long-volatility indices, and the model Sharpe ratio of their unconstrained optimum is 1.46
   against a realised 0.86. Read the covariance as a weighting engine for an allocation, as they
@@ -1085,10 +1087,10 @@ because it raises the volatility that the Bear contribution is measured against.
 
 ## References
 
-1. Sepp, A., and Kastenholz, M. (2026). The Convexity Premium of Portfolio Overlays. *Journal of Investment Management*, forthcoming. Accepted on 25 September 2026. The Gaussian and Student-t nulls of the regime contributions, the convexity premium, the aggregation identity, the smart-diversifier definition, the regime-mixture covariance and the coverage-floor allocation; the correspondence section maps them to qis.
+1. Sepp, A., and Kastenholz, M. (2027). [The Convexity Premium of Portfolio Overlays](https://joim.com/article/the-convexity-premium-of-portfolio-overlays/). *Journal of Investment Management*, 25(1), forthcoming. Accepted on 25 September 2026. The Gaussian and Student-t nulls of the regime contributions, the convexity premium, the aggregation identity, the smart-diversifier definition, the regime-mixture covariance and the coverage-floor allocation; the correspondence section maps them to qis.
 2. Sepp, A., and Kastenholz, M. (2026). Smart Diversification in the Long Run: Trend-Following Overlays over Five Decades. Working paper. The long-run, quarterly evidence on trend-following overlays that the chapter's quarterly examples follow.
 3. Sepp, A., and Dézeraud, L. (2019). Trend-Following CTAs vs Alternative Risk-Premia: Crisis Beta vs Risk-Premia Alpha. *The Hedge Fund Journal*, 138, 20–31. [Article](https://thehedgefundjournal.com/trend-following-ctas-vs-alternative-risk-premia/). The Bear, Normal and Bull decomposition that the null refines.
-4. Sepp, A. (2020). 60/40 Portfolios and the Need for Smart Diversification. *HedgeNordic*, Systematic Strategies Special Report, 24–29. The practitioner statement of smart diversification.
+4. Sepp, A. (2020). [60/40 Portfolios and the Need for Smart Diversification](https://hedgenordic.com/2020/06/60-40-portfolios-and-the-need-for-smart-diversification/). *HedgeNordic*, Systematic Strategies Special Report, June 2020, 24–29. The practitioner statement of smart diversification.
 5. Politis, D. N., and Romano, J. P. (1994). The Stationary Bootstrap. *Journal of the American Statistical Association*, 89(428), 1303–1313. [DOI: 10.1080/01621459.1994.10476870](https://doi.org/10.1080/01621459.1994.10476870). The block bootstrap behind the premium and beta standard errors.
 6. Choueifaty, Y., and Coignard, Y. (2008). Toward Maximum Diversification. *The Journal of Portfolio Management*, 35(1), 40–51. [DOI: 10.3905/JPM.2008.35.1.40](https://doi.org/10.3905/JPM.2008.35.1.40). The diversification ratio, the sum of the risk weights in the aggregation identity.
 7. Boyer, B. H., Gibson, M. S., and Loretan, M. (1999). Pitfalls in tests for changes in correlations. Federal Reserve Board, International Finance Discussion Papers 597. [PDF](https://www.federalreserve.gov/pubs/ifdp/1997/597/ifdp597.pdf). The conditioning bias that regime correlations suffer and regime betas do not.

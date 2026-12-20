@@ -723,7 +723,7 @@ Under a jointly Gaussian null each regime contribution is a closed form in the S
 the correlation with the benchmark, and the excess of the realised Bear
 contribution over its null, net of the benchmark's own departure, is the Bear-regime residual
 mean in Sharpe units. The premium adds up across a portfolio with risk weights, which is how
-[Sepp and Kastenholz (2026)](bibliography.md) rank overlays of a principal portfolio.
+[Sepp and Kastenholz (2027)](bibliography.md) rank overlays of a principal portfolio.
 
 ### Conditional correlations and the conditioning bias
 
@@ -820,5 +820,5 @@ regime-switching estimation.
 5. Longin, F., and Solnik, B. (2001). Extreme Correlation of International Equity Markets. *The Journal of Finance*, 56(2), 649–676. [DOI: 10.1111/0022-1082.00340](https://doi.org/10.1111/0022-1082.00340). Exceedance correlations and the asymmetry between bear and bull markets.
 6. Ang, A., and Bekaert, G. (2002). International Asset Allocation with Regime Shifts. *The Review of Financial Studies*, 15(4), 1137–1187. [DOI: 10.1093/rfs/15.4.1137](https://doi.org/10.1093/rfs/15.4.1137). The regime-switching alternative to descriptive labels.
 7. Hamilton, J. D. (1994). *Time Series Analysis*. Princeton University Press. The filter and smoother of Markov-switching models.
-8. Sepp, A., and Kastenholz, M. (2026). The Convexity Premium of Portfolio Overlays. *Journal of Investment Management*, forthcoming. The Gaussian null of the regime contributions and the convexity premium.
+8. Sepp, A., and Kastenholz, M. (2027). [The Convexity Premium of Portfolio Overlays](https://joim.com/article/the-convexity-premium-of-portfolio-overlays/). *Journal of Investment Management*, 25(1), forthcoming. The Gaussian null of the regime contributions and the convexity premium.
 9. Sepp, A. qis: Performance analytics, portfolio backtesting, risk analysis, and factsheet reporting in Python. [Software citation metadata](https://github.com/ArturSepp/QuantInvestStrats/blob/main/CITATION.cff).

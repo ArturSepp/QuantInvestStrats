@@ -3,7 +3,7 @@ the coverage-floor exhibit: stacked portfolios and a solved allocation frontier.
 
 ``plot_overlay_allocation_frontier`` draws, in the coordinates of Bear contribution and Sharpe
 ratio, the benchmark, the stacked portfolios of the benchmark plus one overlay each, and the
-optimal stacked portfolios along a coverage floor: Figure 4 of Sepp and Kastenholz (2026), whose
+optimal stacked portfolios along a coverage floor: Figure 4 of Sepp and Kastenholz (2027), whose
 replication draws it with this function. The module performs no estimation or optimisation. The
 statistics come from ``qis.regimes.compute_regime_premium_table`` on stacked-portfolio returns,
 and the allocations from the maximum-Sharpe program with a Bear coverage floor, the paper's
@@ -54,7 +54,7 @@ def plot_overlay_allocation_frontier(
 
     Every point is a portfolio, not a standalone overlay: the benchmark itself, or the benchmark
     at weight one plus an overlay at the chosen budget, the stacked portfolio of Sepp and
-    Kastenholz (2026, Definition 3). Build the stacked returns ``r_B + w r_i`` first and pass
+    Kastenholz (2027, Definition 3). Build the stacked returns ``r_B + w r_i`` first and pass
     them, with the benchmark, through ``qis.regimes.compute_regime_premium_table``, whose
     ``bear_sharpe`` and ``sharpe`` columns are the default coordinates. Compute the frontier rows
     the same way from the solved allocations. Weights and optimiser objects are not needed, and

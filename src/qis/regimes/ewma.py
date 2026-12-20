@@ -13,7 +13,7 @@ look-ahead seed), so at a span far longer than the stream they return the equal-
 estimates. Inside a backtest they must be evaluated on the data available at each decision date,
 as an expanding window does.
 
-These are the regime-time estimators of Sepp and Kastenholz (2026, Appendix C): the regime means
+These are the regime-time estimators of Sepp and Kastenholz (2027, Appendix C): the regime means
 of equation (14) and the regime betas of equation (15), with their span of 40 regime-time periods
 as the default. The unconditional Sharpe ratio, volatility and correlation stay in calendar time,
 equation (16), so regime contributions formed from these means and a calendar-time volatility

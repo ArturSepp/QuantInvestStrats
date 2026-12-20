@@ -30,7 +30,7 @@ def create_overlay_portfolio_curve(principal_nav: pd.Series,
 
     With ``is_principal_weight_fixed`` the mixes are levered, and the backtest finances the
     leverage at a zero rate. On excess-of-cash navs, with ``principal_weight=1``, a mix is then the
-    stacked portfolio ``r_B + w r_A`` of Sepp and Kastenholz (2026, Definition 3), up to the drift
+    stacked portfolio ``r_B + w r_A`` of Sepp and Kastenholz (2027, Definition 3), up to the drift
     between rebalancing dates; on total-return navs it overstates the mix by ``w`` times the cash
     return.
 

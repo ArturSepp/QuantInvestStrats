@@ -905,7 +905,7 @@ Sources:
   EWMA betas for point-in-time exposure.
 - **Linear beta misses convexity.** Options, trend-following and other state-dependent exposures
   have betas that change with the market regime
-  ([Sepp, 2019](https://thehedgefundjournal.com/trend-following-ctas-vs-alternative-risk-premia/)).
+  ([Sepp and Dézeraud, 2019](https://thehedgefundjournal.com/trend-following-ctas-vs-alternative-risk-premia/)).
   `qis.plot_returns_scatter` fits a quadratic by default (`order=2`), and
   [Regime-conditional performance](regime_conditional_performance.md) conditions on regimes.
 - **Smoothed or stale returns** bias beta down and move exposure into alpha; see

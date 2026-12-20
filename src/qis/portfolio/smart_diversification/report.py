@@ -15,7 +15,7 @@ realised weights, turnover or costs. Until qis 5.31.0 this module was
 ``qis/portfolio/reports/overlays_smart_diversification.py``; that import path remains valid.
 
 The two default coordinates are those of Definition 4 (smart diversifier) of Sepp and Kastenholz
-(2026): an overlay whose curve moves right, to a better Bear contribution, and up, to a higher
+(2027): an overlay whose curve moves right, to a better Bear contribution, and up, to a higher
 Sharpe ratio, is a smart diversifier of the principal.
 """
 # packages
@@ -55,7 +55,7 @@ class SmartDiversificationReport:
 
     The fixed-principal mixes hold the principal at full weight and the overlay on top, and the
     backtest finances that leverage at a zero rate. Pass excess-of-cash navs for both, as for the
-    stacked portfolio ``r_B + w r_A`` of Sepp and Kastenholz (2026, Definition 3); total-return navs
+    stacked portfolio ``r_B + w r_A`` of Sepp and Kastenholz (2027, Definition 3); total-return navs
     overstate every levered mix by the overlay weight times the cash return.
 
     The defaults are quarterly regimes and the per-annum Sharpe convention. The paper's settings

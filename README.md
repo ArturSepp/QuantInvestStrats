@@ -193,7 +193,7 @@ the stack listed under [Ecosystem](#ecosystem).
 | Paper | Implemented analytics | Where |
 |---|---|---|
 | Sepp, A. (2026), *qis: reproducible performance analytics and portfolio backtesting in Python*, [JOSS 11(126), 11400](https://doi.org/10.21105/joss.11400) | Performance statistics with explicit conventions, drift-aware backtesting of supplied weights with costs, the `RiskModel` ex-ante layer and ex-post tracking error, and the four factsheet archetypes; the reviewed release [v5.37.0](https://github.com/ArturSepp/QuantInvestStrats/releases/tag/v5.37.0) is archived on Zenodo ([10.5281/zenodo.23452520](https://doi.org/10.5281/zenodo.23452520)) | [`paper.md`](paper.md), [offline quickstart](examples/getting_started/offline_quickstart.py) |
-| Sepp, A. and Kastenholz, M. (2026), *The Convexity Premium of Portfolio Overlays*, Journal of Investment Management, forthcoming | Gaussian and Student-t nulls of the regime Sharpe contributions, the convexity premium with block-bootstrap intervals, the portfolio aggregation identity, closed-form overlay frontiers, regime betas and regime-mixture covariances, and the smart-diversification report | `qis.regimes`, `qis.SmartDiversificationReport`, [convexity premium chapter](docs/convexity_premium.md), [`examples/regimes/`](examples/regimes/) |
+| Sepp, A. and Kastenholz, M. (2027), [*The Convexity Premium of Portfolio Overlays*](https://joim.com/article/the-convexity-premium-of-portfolio-overlays/), Journal of Investment Management, 25(1), forthcoming | Gaussian and Student-t nulls of the regime Sharpe contributions, the convexity premium with block-bootstrap intervals, the portfolio aggregation identity, closed-form overlay frontiers, regime betas and regime-mixture covariances, and the smart-diversification report | `qis.regimes`, `qis.SmartDiversificationReport`, [convexity premium chapter](docs/convexity_premium.md), [`examples/regimes/`](examples/regimes/) |
 
 ## Overview <a name="analytics"></a>
 
@@ -427,7 +427,7 @@ are flagged inline.
 | Realised EWMA tracking error, whole-sample TE/IR, EWMA beta/alpha | `compute_ewma_realised_tracking_error`, `compute_te_ir_errors` | [`ex_post_tracking_error_and_risk.py`](examples/portfolios/ex_post_tracking_error_and_risk.py) |
 | Financed-account stress: borrowing, gross-asset allocations, P&L on net equity | `qis.portfolio.stress` | [`account_equity_stress.py`](examples/portfolios/account_equity_stress.py): `run_local(Locals.REPORT, with_beta_intervals=True)` uses YAML output and caller-supplied 95% beta intervals; see the [portfolio stress guide](docs/portfolio_stress.md#run-the-offline-account-example) |
 | Observed-index single-factor stress with native point changes (VIX) | `qis.portfolio.stress` | [`observed_index_stress.py`](examples/portfolios/observed_index_stress.py), `instrument_portfolio_stress.run_local(Locals.CHECK, case='vix')` |
-| Convexity premium and smart diversification (Sepp and Kastenholz 2026) | `qis.regimes`, `qis.SmartDiversificationReport` | [convexity premium chapter](docs/convexity_premium.md) |
+| Convexity premium and smart diversification (Sepp and Kastenholz 2027) | `qis.regimes`, `qis.SmartDiversificationReport` | [convexity premium chapter](docs/convexity_premium.md) |
 | Brinson–Hood–Beebower attribution with Frongello linking | strategy benchmark factsheet | [`brinson_attribution.py`](examples/portfolios/brinson_attribution.py) |
 
 ## Testing
@@ -508,8 +508,11 @@ Sepp, A. (2026). qis: reproducible performance analytics and portfolio backtesti
   title={The Convexity Premium of Portfolio Overlays},
   author={Sepp, Artur and Kastenholz, Mika},
   journal={Journal of Investment Management},
-  year={2026},
-  note={Forthcoming}
+  year={2027},
+  volume={25},
+  number={1},
+  note={Forthcoming},
+  url={https://joim.com/article/the-convexity-premium-of-portfolio-overlays/}
 }
 ```
 
