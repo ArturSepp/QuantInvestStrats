@@ -546,24 +546,29 @@ def compute_risk_table(prices: pd.DataFrame,
 
     # ── Assemble per-asset rows ──
     # Per-asset metadata (start/end dates, obs count) still needs the dropna trick.
+    def as_float(value) -> float:
+        # Nullable reductions can return pd.NA, which float() cannot convert.
+        return np.nan if value is pd.NA else float(value)
+
     dict_data = {}
     for asset in sampled_prices_vol:
         sampled_price = sampled_prices_vol[asset].dropna()
         n_obs = len(sampled_price.index) - 1 if len(sampled_price.index) > 1 else 0
 
         if n_obs > 0:
-            vol = float(vol_series[asset])
+            vol = as_float(vol_series[asset])
             max_dd_val = float(max_dds[asset])
             asset_dict = {
                 PerfStat.VOL.to_str(): vol,
                 PerfStat.DOWNSIDE_VOL.to_str(): float(downside_vol_series[asset]),
-                PerfStat.AVG_LOG_RETURN.to_str(): float(avg_log_return[asset]),
-                PerfStat.AVG_ARITH_RETURN.to_str(): float(avg_arith_return[asset]),
-                PerfStat.AN_ARITH_RETURN.to_str(): float(an_factor * avg_arith_return[asset]),
-                PerfStat.AVG_ARITH_EXCESS_RETURN.to_str(): float(avg_arith_excess_return[asset]),
-                PerfStat.AN_ARITH_EXCESS_RETURN.to_str(): float(an_factor * avg_arith_excess_return[asset]),
-                PerfStat.SHARPE_ARITH.to_str(): float(sharpe_arith[asset]),
-                PerfStat.SHARPE_ARITH_EXCESS.to_str(): float(sharpe_arith_excess[asset]),
+                PerfStat.AVG_LOG_RETURN.to_str(): as_float(avg_log_return[asset]),
+                PerfStat.AVG_ARITH_RETURN.to_str(): as_float(avg_arith_return[asset]),
+                PerfStat.AN_ARITH_RETURN.to_str(): as_float(an_factor * avg_arith_return[asset]),
+                PerfStat.AVG_ARITH_EXCESS_RETURN.to_str(): as_float(avg_arith_excess_return[asset]),
+                PerfStat.AN_ARITH_EXCESS_RETURN.to_str(): as_float(
+                    an_factor * avg_arith_excess_return[asset]),
+                PerfStat.SHARPE_ARITH.to_str(): as_float(sharpe_arith[asset]),
+                PerfStat.SHARPE_ARITH_EXCESS.to_str(): as_float(sharpe_arith_excess[asset]),
                 PerfStat.START_DATE.to_str(): sampled_price.index[0],
                 PerfStat.END_DATE.to_str(): sampled_price.index[-1],
                 PerfStat.NUM_OBS.to_str(): n_obs,
