@@ -16,6 +16,13 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Handle nullable floating columns in dense DataFrames passed to the finite mapper used by
   portfolio volatility and VaR.
 
+## [6.4.0.post1] - 2026-12-21
+
+### Fixed
+
+- Link directly to the [documentation](https://quantinveststrats.readthedocs.io/en/stable/) from PyPI.
+  This post-release leaves the public API, calculations and dependencies unchanged.
+
 ## [6.4.0] - 2026-12-16
 
 ### Added
