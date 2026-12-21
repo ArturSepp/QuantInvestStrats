@@ -300,6 +300,54 @@ def _total_label_inputs():
     return model, pd.Series(0.0, index=assets), pd.Series([0.6, 0.4], index=assets)
 
 
+@pytest.mark.parametrize('label,dtype,reindex', [
+    ('Equity', 'category', False),
+    ('Equity', 'category', True),
+    (-(2**53 + 1), 'Int64', False),
+    (2**63 + 7, 'UInt64', False),
+    (True, 'boolean', False),
+])
+@pytest.mark.parametrize('method', ['point', 'history', 'euler'])
+def test_risk_model_missing_typed_groups_are_unassigned(label, dtype, reindex, method):
+    """Missing typed labels use the documented fallback without rounding real keys."""
+    model, benchmark, portfolio = _total_label_inputs()
+    if dtype == 'category':
+        values = pd.Categorical([label, None], categories=[label, 'Unused'], ordered=True)
+    else:
+        values = pd.array([label, pd.NA], dtype=dtype)
+    groups = pd.Series(values, index=portfolio.index, name='Classification')
+    if reindex:
+        groups = groups.iloc[:1]
+    before = groups.copy(deep=True)
+    keys = ['Total', label, UNASSIGNED_GROUP]
+    total = np.sqrt(0.01888)
+    if method == 'point':
+        actual = model.compute_tre_at_date(benchmark, portfolio, DATE_1, groups)
+        assert actual.index.tolist() == keys
+        np.testing.assert_allclose(actual, [total, 0.12, 0.04])
+    elif method == 'history':
+        actual = model.compute_tre_history(benchmark, portfolio, groups)
+        assert actual.columns.tolist() == keys
+        assert actual.index.tolist() == [DATE_1, DATE_2]
+        np.testing.assert_allclose(actual, [[total, 0.12, 0.04], [2 * total, 0.24, 0.08]])
+    else:
+        actual = model.compute_marginal_tre_at_date(benchmark, portfolio, DATE_1, groups)
+        assert actual.index.tolist() == keys
+        # Euler contributions include cross-asset covariance and add to total.
+        np.testing.assert_allclose(actual['mcte'], [total, 0.01584 / total, 0.00304 / total])
+    pd.testing.assert_series_equal(groups, before, check_exact=True)
+
+
+def test_compute_tre_at_date_rejects_typed_unassigned_total_collision():
+    model, benchmark, portfolio = _total_label_inputs()
+    groups = pd.Series(pd.Categorical(['Equity', None]), index=portfolio.index)
+    before = groups.copy(deep=True)
+    with pytest.raises(ValueError, match='total_column.*duplicates'):
+        model.compute_tre_at_date(benchmark, portfolio, DATE_1, groups,
+                                  total_column=UNASSIGNED_GROUP)
+    pd.testing.assert_series_equal(groups, before, check_exact=True)
+
+
 @pytest.mark.parametrize('total_column', ['Total', '', 2, ('Rates', 'USD'), UNASSIGNED_GROUP])
 def test_compute_tre_at_date_rejects_conflicting_total_labels(total_column) -> None:
     """A sleeve must not overwrite the portfolio total, including after missing-label fill."""

@@ -11,6 +11,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Keep risk and risk-adjusted performance tables usable for nullable price histories with
   undefined sample statistics or unavailable cash returns, reporting those statistics as missing.
+- Preserve the `Unassigned` fallback for missing categorical and nullable group labels in
+  `RiskModel` tracking-error and marginal tracking-error results.
 - Support nullable floating columns in the dense log-return panel computed by
   `estimate_rolling_ewma_covar`.
 - Support nullable floating observations in the list output of `bootstrap_data` and nullable

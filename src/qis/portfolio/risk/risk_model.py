@@ -432,7 +432,14 @@ class RiskModel:
             duplicates = group_data.index[group_data.index.duplicated()].tolist()
             raise ValueError(f"group_data has duplicate assets {duplicates}")
         assets = self._covar_at_date(date).index
-        groups = group_data.reindex(assets).fillna(UNASSIGNED_GROUP)
+        groups = group_data.reindex(assets)
+        try:
+            groups = groups.fillna(UNASSIGNED_GROUP)
+        except TypeError:
+            if not groups.hasnans:
+                raise
+            # Some typed labels cannot store a string fallback. Keep valid keys exactly.
+            groups = groups.astype(object).where(groups.notna(), UNASSIGNED_GROUP)
         # Match the actual result keys without coercing labels or rejecting ignored assets.
         # Otherwise a sleeve silently replaces the whole-portfolio total in the dictionary.
         if total_column is not None and total_column in dict.fromkeys(pd.unique(groups)):
