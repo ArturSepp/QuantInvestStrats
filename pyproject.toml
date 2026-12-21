@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qis"
-version = "6.4.0"
+version = "6.4.0.post1"
 description = "Performance analytics, portfolio backtesting, risk analysis, and factsheet reporting in Python"
 readme = "README.md"
 license = "MIT"
@@ -125,7 +125,7 @@ audit = [
 
 [project.urls]
 Homepage = "https://github.com/ArturSepp/QuantInvestStrats"
-Documentation = "https://quantinveststrats.readthedocs.io"
+Documentation = "https://quantinveststrats.readthedocs.io/en/stable/"
 Repository = "https://github.com/ArturSepp/QuantInvestStrats"
 Issues = "https://github.com/ArturSepp/QuantInvestStrats/issues"
 Changelog = "https://github.com/ArturSepp/QuantInvestStrats/blob/main/CHANGELOG.md"
