@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
         # Cover the runtime extras and the Python 3.13+ documentation dependencies.
         python-version: ["3.12", "3.13"]
@@ -32,20 +33,23 @@ jobs:
       with:
         python-version: ${{ matrix.python-version }}
 
+    - name: Check the temporary Pillow exception boundaries
+      run: uv run --locked --only-group audit python .github/scripts/test_dependency_audit.py
+
     - name: Resolve the latest all-extras tree
       run: |
         uv pip compile --all-extras --python-version ${{ matrix.python-version }} --quiet \
           pyproject.toml -o "$RUNNER_TEMP/requirements-audit.txt"
 
     - name: Audit the dependency tree for known vulnerabilities
-      run: uv run --locked --only-group audit pip-audit -r "$RUNNER_TEMP/requirements-audit.txt"
+      run: uv run --locked --only-group audit python .github/scripts/dependency_audit.py "$RUNNER_TEMP/requirements-audit.txt"
 
     - name: Audit the locked environment for known vulnerabilities
       if: ${{ !cancelled() }}
       run: |
         uv export --locked --all-extras --no-emit-project --quiet \
           --format requirements-txt -o "$RUNNER_TEMP/requirements-locked.txt"
-        uv run --locked --only-group audit pip-audit -r "$RUNNER_TEMP/requirements-locked.txt"
+        uv run --locked --only-group audit python .github/scripts/dependency_audit.py "$RUNNER_TEMP/requirements-locked.txt"
 
     - name: Assert no optional module has arrived in the core tree
       if: ${{ !cancelled() }}
