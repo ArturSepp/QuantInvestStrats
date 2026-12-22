@@ -9,6 +9,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Fix skewness and kurtosis in risk tables for single-precision prices, including nullable
+  `Float32` columns, with NumPy 2.0 and SciPy 1.13.
 - Preserve the original component NAV columns, including repeated labels, when adjusting
   component NAVs to make per-annum returns additive to the portfolio total.
 - Require Docutils 0.23.1 or later for reports and documentation to address
