@@ -149,6 +149,50 @@ def test_adjust_component_navs_to_portfolio_and_wrapper_retain_the_existing_time
     pd.testing.assert_frame_equal(grouped, original, check_exact=True)
 
 
+@pytest.mark.parametrize("dtype", ["float64", "Float64"])
+@pytest.mark.parametrize(
+    "columns",
+    [
+        pd.Index(["Carry", "Carry"], name="component"),
+        pd.Index([("Carry", "USD")] * 2, tupleize_cols=False, name="component"),
+        pd.MultiIndex.from_tuples(
+            [("Carry", "USD")] * 2, names=["component", "currency"]
+        ),
+    ],
+    ids=["flat", "tuple", "multiindex"],
+)
+def test_adjust_component_navs_to_portfolio_preserves_repeated_component_labels(dtype, columns):
+    """Keep distinct component histories even when their display labels coincide."""
+    portfolio, components = _navs(dtype)
+    components = components.set_axis(columns, axis=1).iloc[[2, 0, 1]]
+    original = components.copy(deep=True)
+    expected = _adjusted_reference(dtype).set_axis(columns, axis=1).iloc[[2, 0, 1]]
+
+    actual = adjust_component_navs_to_portfolio(portfolio, components)
+
+    pd.testing.assert_frame_equal(actual, expected, rtol=1e-13, atol=1e-12)
+    assert compute_pa_return(actual).sum() == pytest.approx(0.2245750502963005)
+    pd.testing.assert_frame_equal(components, original, check_exact=True)
+
+
+@pytest.mark.parametrize("dtype", ["float64", "Float64"])
+def test_portfolio_navs_to_additive_preserves_repeated_component_labels(dtype):
+    """Retain the portfolio and one column for each original component."""
+    portfolio, components = _navs(dtype)
+    portfolio = portfolio.rename("Portfolio")
+    labels = pd.Index(["Carry", "Carry"], name="component")
+    grouped = pd.concat([portfolio, components.set_axis(labels, axis=1)], axis=1, sort=True)
+    original = grouped.copy(deep=True)
+    expected = pd.concat(
+        [portfolio, _adjusted_reference(dtype).set_axis(labels, axis=1)], axis=1, sort=True
+    )
+
+    actual = portfolio_navs_to_additive(grouped, "Portfolio")
+
+    pd.testing.assert_frame_equal(actual, expected, rtol=1e-13, atol=1e-12)
+    pd.testing.assert_frame_equal(grouped, original, check_exact=True)
+
+
 @pytest.mark.parametrize(
     "boundary",
     [

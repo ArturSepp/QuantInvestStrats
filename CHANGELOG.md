@@ -9,6 +9,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Preserve the original component NAV columns, including repeated labels, when adjusting
+  component NAVs to make per-annum returns additive to the portfolio total.
 - Require Docutils 0.23.1 or later for reports and documentation to address
   CVE-2026-144963. Documentation builds now use Python 3.13. The minimum
   Python version for QIS remains 3.11.5.
