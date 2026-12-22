@@ -232,10 +232,18 @@ def agg_df_by_groups(df: pd.DataFrame,
         if not isinstance(total_column, str):
             raise TypeError(f"in agg_data_by_groups: {total_column} must be string")
         total = agg_func(df)
+        total_values = total.values
+        # Concat may reorder rows. Align only when all aggregates describe the same
+        # unique input rows, preserving positional insertion for other outputs.
+        if (axis == 1 and agg_grouped_datas and total.index.is_unique
+                and total.index.equals(df.index)
+                and all(grouped.index.equals(total.index) for grouped in agg_grouped_datas)):
+            total_values = total
         if is_total_first:
-            agg_grouped_data.insert(loc=0, column=total_column, value=total.values)
+            agg_grouped_data.insert(loc=0, column=total_column, value=total_values)
         else:
-            agg_grouped_data.insert(loc=len(agg_grouped_data.columns), column=total_column, value=total.values)
+            agg_grouped_data.insert(loc=len(agg_grouped_data.columns),
+                                    column=total_column, value=total_values)
     return agg_grouped_data
 
 
