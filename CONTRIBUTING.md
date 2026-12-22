@@ -187,11 +187,13 @@ not the CI gate. Findings on added or modified lines still block CI.
 Running an `--only-group lint` command replaces the active project environment; run the first
 `uv sync` command again before returning to tests.
 
-Build the documentation with warnings treated as errors:
+Use Python 3.13 or later for the documentation toolchain. The following commands
+build the HTML site and generate LaTeX sources with warnings treated as errors.
 
 ```bash
-uv sync --extra docs --locked
-uv run --no-sync sphinx-build -W -b html docs tmp/docs-build
+uv sync --python 3.13 --extra docs --locked
+uv run --python 3.13 --no-sync sphinx-build -W -b html docs tmp/docs-build
+uv run --python 3.13 --no-sync sphinx-build -W -b latex docs tmp/docs-latex
 ```
 
 Build and inspect the wheel before a packaging change:

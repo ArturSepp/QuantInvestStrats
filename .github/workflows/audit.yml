@@ -20,35 +20,43 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Cover the runtime extras and the Python 3.13+ documentation dependencies.
+        python-version: ["3.12", "3.13"]
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
-        python-version: "3.12"
+        python-version: ${{ matrix.python-version }}
+
+    - name: Check the temporary Pillow exception boundaries
+      run: uv run --locked --only-group audit python .github/scripts/test_dependency_audit.py
 
     - name: Resolve the latest all-extras tree
       run: |
-        uv pip compile --all-extras --python-version 3.12 --quiet \
+        uv pip compile --all-extras --python-version ${{ matrix.python-version }} --quiet \
           pyproject.toml -o "$RUNNER_TEMP/requirements-audit.txt"
 
     - name: Audit the dependency tree for known vulnerabilities
-      run: uv run --locked --only-group audit pip-audit -r "$RUNNER_TEMP/requirements-audit.txt"
+      run: uv run --locked --only-group audit python .github/scripts/dependency_audit.py "$RUNNER_TEMP/requirements-audit.txt"
 
     - name: Audit the locked environment for known vulnerabilities
       if: ${{ !cancelled() }}
       run: |
         uv export --locked --all-extras --no-emit-project --quiet \
           --format requirements-txt -o "$RUNNER_TEMP/requirements-locked.txt"
-        uv run --locked --only-group audit pip-audit -r "$RUNNER_TEMP/requirements-locked.txt"
+        uv run --locked --only-group audit python .github/scripts/dependency_audit.py "$RUNNER_TEMP/requirements-locked.txt"
 
     - name: Assert no optional module has arrived in the core tree
       if: ${{ !cancelled() }}
       run: |
-        uv pip compile --python-version 3.12 --quiet \
+        uv pip compile --python-version ${{ matrix.python-version }} --quiet \
           pyproject.toml -o "$RUNNER_TEMP/requirements-core.txt"
-        uv pip compile --group test --python-version 3.12 --quiet \
+        uv pip compile --group test --python-version ${{ matrix.python-version }} --quiet \
           pyproject.toml -o "$RUNNER_TEMP/requirements-test.txt"
         uv run --no-project python - "$RUNNER_TEMP/requirements-core.txt" \
                                     "$RUNNER_TEMP/requirements-test.txt" <<'PY'
