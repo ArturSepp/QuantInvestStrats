@@ -9,8 +9,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
-- Fix skewness and kurtosis in risk tables for single-precision prices, including nullable
-  `Float32` columns, with NumPy 2.0 and SciPy 1.13.
+- Keep grouped totals and universe means aligned with their original row labels when
+  grouping reorders rows.
 - Preserve the original component NAV columns, including repeated labels, when adjusting
   component NAVs to make per-annum returns additive to the portfolio total.
 - Require Docutils 0.23.1 or later for reports and documentation to address
@@ -18,6 +18,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Python version for QIS remains 3.11.5.
 - Keep risk and risk-adjusted performance tables usable for nullable price histories with
   undefined sample statistics or unavailable cash returns, reporting those statistics as missing.
+- Fix skewness and kurtosis in risk tables for single-precision prices, including nullable
+  `Float32` columns, with NumPy 2.0 and SciPy 1.13.
 - Preserve the `Unassigned` fallback for missing categorical and nullable group labels in
   `RiskModel` tracking-error and marginal tracking-error results.
 - Support nullable floating columns in the dense log-return panel computed by
