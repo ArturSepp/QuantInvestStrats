@@ -921,7 +921,6 @@ def adjust_component_navs_to_portfolio(portfolio_nav: pd.Series,
     ratio = npo.np_array_to_df_columns(a=c_m, ncols=n)
 
     component_navs_adj = component_navs_adj.multiply(ratio)
-    component_navs_adj = component_navs_adj[component_navs.columns]
     return component_navs_adj
 
 
