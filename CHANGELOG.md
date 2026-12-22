@@ -9,6 +9,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Keep grouped totals and universe means aligned with their original row labels when
+  grouping reorders rows.
 - Preserve the original component NAV columns, including repeated labels, when adjusting
   component NAVs to make per-annum returns additive to the portfolio total.
 - Require Docutils 0.23.1 or later for reports and documentation to address

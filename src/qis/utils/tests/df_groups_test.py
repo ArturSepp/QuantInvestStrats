@@ -4,7 +4,59 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from qis.utils.df_groups import agg_df_by_groups_ax1
+from qis.utils.df_groups import agg_df_by_group_with_avg, agg_df_by_groups, agg_df_by_groups_ax1
+
+
+@pytest.mark.parametrize("index", [
+    pd.DatetimeIndex(["2024-02-01", "2024-01-01"], name="date"),
+    pd.Index(["scenario_z", "scenario_a"], name="scenario"),
+])
+@pytest.mark.parametrize("dtype", ["float64", "int64"])
+def test_group_totals_and_universe_means_follow_row_labels(index, dtype):
+    frame = pd.DataFrame({"A": [1, 10], "B": [2, 20]}, index=index, dtype=dtype)
+    groups = pd.Series({"A": "stocks", "B": "bonds"})
+    before = frame.copy(deep=True)
+    ordered = index[::-1]
+    expected = pd.DataFrame(
+        {"Total": [30.0, 3.0], "bonds": [20.0, 2.0], "stocks": [10.0, 1.0]},
+        index=ordered,
+    )
+    for first in (True, False):
+        actual = agg_df_by_groups(frame, groups, total_column="Total", is_total_first=first)
+        columns = ["Total", "bonds", "stocks"] if first else ["bonds", "stocks", "Total"]
+        pd.testing.assert_frame_equal(actual, expected[columns], check_exact=True)
+
+    means = agg_df_by_group_with_avg(frame, groups)
+    expected_means = expected.rename(columns={"Total": "Universe mean"})
+    expected_means["Universe mean"] = [15.0, 1.5]
+    pd.testing.assert_frame_equal(means["Universe mean"], expected_means, check_exact=True)
+    for group, column in (("bonds", "B"), ("stocks", "A")):
+        member = frame[column].reindex(ordered)
+        expected_group = pd.concat([member.astype(float).rename(f"{group} mean"), member], axis=1)
+        pd.testing.assert_frame_equal(means[group], expected_group, check_exact=True)
+    pd.testing.assert_frame_equal(frame, before, check_exact=True)
+
+
+def test_group_total_aligns_custom_row_reducer_with_unclassified_and_missing_values():
+    index = pd.Index(["c", "a", "b"], name="scenario")
+    frame = pd.DataFrame({"A": [1.0, 10.0, np.nan], "B": [2.0, np.nan, 7.0]}, index=index)
+    groups = pd.Series({"A": "stocks"})
+
+    def row_sum(panel, axis=1):
+        return panel.sum(axis=axis)
+
+    actual = agg_df_by_groups(frame, groups, agg_func=row_sum, total_column="Total")
+    expected = pd.DataFrame(
+        {"Total": [10.0, 7.0, 3.0], "stocks": [10.0, 0.0, 1.0]},
+        index=index.sort_values(),
+    )
+    pd.testing.assert_frame_equal(actual, expected, check_exact=True)
+
+
+def test_group_total_retains_positional_total_when_no_group_matches():
+    frame = pd.DataFrame({"A": [1.0, 10.0]}, index=pd.to_datetime(["2024-02-01", "2024-01-01"]))
+    actual = agg_df_by_groups(frame, pd.Series({"missing": "stocks"}), total_column="Total")
+    pd.testing.assert_frame_equal(actual, pd.DataFrame({"Total": [1.0, 10.0]}), check_exact=True)
 
 
 @pytest.mark.parametrize("dtype", ["float32", "float64", "int8", "complex128", "bool"])
