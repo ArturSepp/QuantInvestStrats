@@ -13,6 +13,7 @@ from qis.utils.df_groups import agg_df_by_group_with_avg, agg_df_by_groups, agg_
 ])
 @pytest.mark.parametrize("dtype", ["float64", "int64"])
 def test_group_totals_and_universe_means_follow_row_labels(index, dtype):
+    """Reordered rows keep totals and both levels of means attached to their labels."""
     frame = pd.DataFrame({"A": [1, 10], "B": [2, 20]}, index=index, dtype=dtype)
     groups = pd.Series({"A": "stocks", "B": "bonds"})
     before = frame.copy(deep=True)
@@ -38,11 +39,13 @@ def test_group_totals_and_universe_means_follow_row_labels(index, dtype):
 
 
 def test_group_total_aligns_custom_row_reducer_with_unclassified_and_missing_values():
+    """Align custom row sums while totals include instruments outside surviving groups."""
     index = pd.Index(["c", "a", "b"], name="scenario")
     frame = pd.DataFrame({"A": [1.0, 10.0, np.nan], "B": [2.0, np.nan, 7.0]}, index=index)
     groups = pd.Series({"A": "stocks"})
 
     def row_sum(panel, axis=1):
+        """Use pandas row sums, including its zero result for an all-missing row."""
         return panel.sum(axis=axis)
 
     actual = agg_df_by_groups(frame, groups, agg_func=row_sum, total_column="Total")
@@ -54,6 +57,7 @@ def test_group_total_aligns_custom_row_reducer_with_unclassified_and_missing_val
 
 
 def test_group_total_retains_positional_total_when_no_group_matches():
+    """Unmatched groups retain the positional total required by the existing VaR path."""
     frame = pd.DataFrame({"A": [1.0, 10.0]}, index=pd.to_datetime(["2024-02-01", "2024-01-01"]))
     actual = agg_df_by_groups(frame, pd.Series({"missing": "stocks"}), total_column="Total")
     pd.testing.assert_frame_equal(actual, pd.DataFrame({"Total": [1.0, 10.0]}), check_exact=True)
