@@ -72,6 +72,7 @@ data = [
 
 reports = [
     "pybloqs>=1.2.13",
+    "docutils>=0.23.1",  # PyBloqs dependency, CVE-2026-144963
     "jinja2>=3.0.0",
 ]
 
@@ -97,10 +98,13 @@ jupyter = [
     "ipywidgets>=8.0.0",
 ]
 
+# Sphinx 9.2 supports patched Docutils and requires Python 3.13.
+# Apply the marker to the entire toolchain so older runtimes can still install qis[all].
 docs = [
-    "sphinx>=8.0",
-    "myst-parser>=4.0",
-    "furo>=2024.8.6",
+    "docutils>=0.23.1; python_version >= '3.13'",
+    "sphinx>=9.2; python_version >= '3.13'",
+    "myst-parser>=5.2.1; python_version >= '3.13'",
+    "furo>=2024.8.6; python_version >= '3.13'",
 ]
 
 all = [

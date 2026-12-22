@@ -64,12 +64,15 @@ Install only the integrations your workflow uses.
 |---|---|---|
 | `data` | yfinance, pandas-datareader | Download prices for market-data examples. |
 | `io` | pyarrow, fsspec | Parquet/Feather and associated filesystem support. |
-| `reports` | pybloqs, jinja2 | The optional PyBloqs HTML report backend. |
+| `reports` | pybloqs, jinja2, docutils | The optional PyBloqs HTML report backend. |
 | `visualization` | plotly | Interactive plots. |
 | `database` | psycopg2, SQLAlchemy | PostgreSQL integrations; source builds need native prerequisites below. |
 | `jupyter` | jupyter, notebook, jupyterlab, ipykernel, ipywidgets | Notebook tools and widgets. |
-| `docs` | sphinx, myst-parser, furo | Build the documentation site. |
-| `all` | All extras above | Install all optional integrations together. |
+| `docs` | sphinx, myst-parser, furo, docutils | Build the documentation site on Python 3.13 or later. |
+| `all` | All applicable extras above | Install all optional integrations together. |
+
+On Python 3.11 and 3.12, the `docs` extra installs no documentation tools.
+The `all` extra still includes every runtime integration on those versions.
 
 For example:
 

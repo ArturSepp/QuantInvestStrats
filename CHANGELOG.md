@@ -9,6 +9,9 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Require Docutils 0.23.1 or later for reports and documentation to address
+  CVE-2026-144963. Documentation builds now use Python 3.13. The minimum
+  Python version for QIS remains 3.11.5.
 - Keep risk and risk-adjusted performance tables usable for nullable price histories with
   undefined sample statistics or unavailable cash returns, reporting those statistics as missing.
 - Preserve the `Unassigned` fallback for missing categorical and nullable group labels in
