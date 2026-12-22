@@ -7,6 +7,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.4.1] - 2026-12-22
+
 ### Fixed
 
 - Keep grouped totals and universe means aligned with their original row labels when
