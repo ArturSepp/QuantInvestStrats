@@ -54,6 +54,27 @@ def test_compute_risk_table_preserves_defined_nullable_statistics(dtype, return_
     pd.testing.assert_frame_equal(prices, before)
 
 
+@pytest.mark.parametrize("dtype", ["Float32", "float32"])
+@pytest.mark.parametrize("return_type", [qis.ReturnTypes.LOG, qis.ReturnTypes.RELATIVE])
+def test_risk_table_float32_sample_moments(dtype, return_type):
+    """Compare both bias-corrected moments with pandas on the same realised returns."""
+    prices = pd.DataFrame(
+        {"Asset": [np.nan, 100, 110, 99, 120, 115, 119]},
+        index=pd.date_range("2024-01-31", periods=7, freq="ME"),
+        dtype=dtype,
+    )
+    params = qis.PerfParams(freq="ME", return_type=return_type)
+    risk = qis.compute_risk_table(prices, params)
+    levels = prices["Asset"].dropna()
+    if return_type == qis.ReturnTypes.LOG:
+        returns = np.log(levels).diff()
+    else:
+        returns = levels.pct_change(fill_method=None)
+    reference = returns.dropna().astype("float64")
+    assert risk.loc["Asset", qis.PerfStat.SKEWNESS.to_str()] == pytest.approx(reference.skew())
+    assert risk.loc["Asset", qis.PerfStat.KURTOSIS.to_str()] == pytest.approx(reference.kurt())
+
+
 @pytest.mark.parametrize("dtype", ["Float64", "Float32", "Int64"])
 def test_compute_risk_table_keeps_gross_risk_when_cash_is_unobservable(dtype):
     """Future-only cash cannot supply an observable funding return."""

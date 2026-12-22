@@ -530,13 +530,12 @@ def compute_risk_table(prices: pd.DataFrame,
     worst_series = pd.Series(worst_values, index=prices.columns, dtype=float)
     best_series = pd.Series(best_values, index=prices.columns, dtype=float)
 
-    # skew/kurtosis via scipy on dropna'd numpy arrays per column (scipy's pandas
-    # methods don't expose bias=False consistently across versions).
+    # SciPy 1.13 can fail when writing a float64 bias correction into a float32 result.
     skew_series = returns_skew.apply(
-        lambda s: skew(s.dropna().to_numpy(), bias=False) if s.dropna().size > 2 else np.nan
+        lambda s: skew(s.dropna().to_numpy(np.float64), bias=False) if s.count() > 2 else np.nan
     )
     kurt_series = returns_skew.apply(
-        lambda s: kurtosis(s.dropna().to_numpy(), bias=False) if s.dropna().size > 3 else np.nan
+        lambda s: kurtosis(s.dropna().to_numpy(np.float64), bias=False) if s.count() > 3 else np.nan
     )
 
     # downside vol — missing with fewer than two negative returns
