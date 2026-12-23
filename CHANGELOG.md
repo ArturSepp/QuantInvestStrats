@@ -7,6 +7,15 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- `RiskModel.compute_tre_factor_contributions_at_date` reports signed tracking-error
+  contributions by factor and a residual contribution. A zero benchmark attributes
+  total portfolio volatility.
+- `compute_te_ir_errors` and `compute_info_ratio_table` accept an optional
+  `annualization_factor` in periods per year. Omitting it preserves frequency
+  inference and the existing fallback warning for irregular dates.
+
 ## [6.4.1] - 2026-12-22
 
 ### Fixed

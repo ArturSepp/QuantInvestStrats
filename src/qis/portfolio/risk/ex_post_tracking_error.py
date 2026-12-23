@@ -7,7 +7,8 @@ estimate unconditional whole-sample tracking error and information-ratio scalars
 Ex-ante tracking error from weights and covariance lives in ``risk_model.py``;
 nothing here takes weights.
 """
-from typing import Dict, Tuple
+from numbers import Real
+from typing import Dict, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -89,23 +90,38 @@ def compute_ewma_realised_tracking_error(
     return tracking_error.rename('Tracking error')
 
 
-def compute_te_ir_errors(return_diffs: pd.DataFrame) -> Tuple[pd.Series, pd.Series]:
+def compute_te_ir_errors(
+        return_diffs: pd.DataFrame,
+        annualization_factor: Optional[float] = None,
+) -> Tuple[pd.Series, pd.Series]:
     """Compute whole-sample tracking error and information ratio from return differentials.
 
-    Use ``compute_ewma_realised_tracking_error`` instead when point-in-time monitoring or a
-    conditional tracking-error series is required.
+    Use ``compute_ewma_realised_tracking_error`` for point-in-time monitoring.
 
     Args:
-        return_diffs: Real-numeric DataFrame of (strategy_return - benchmark_return) per period.
-            Nullable real-numeric columns are supported; missing values are omitted separately
-            for each column. Annualisation is inferred from the original time index.
+        return_diffs: Real-numeric DataFrame of strategy minus benchmark returns per period.
+            Nullable real-numeric columns are supported. Missing values are omitted separately
+            for each column.
+        annualization_factor: Periods per year. An explicit value skips index inference.
+            None infers the frequency from the original index, warning and using 252 if
+            the frequency cannot be inferred.
 
     Returns:
-        Tuple of (tracking_error_series, information_ratio_series), both indexed by
-        the columns of return_diffs and annualised using the sample standard deviation (ddof=1).
-        Zero sample spread gives TE zero and IR NaN; undersized per-column samples give NaNs.
+        Tracking error and information ratio indexed by strategy. Both use the sample
+        standard deviation (ddof=1) and scale by the square root of periods per year.
+        Zero spread gives TE zero and IR NaN. Undersized samples give NaNs.
+
+    Raises:
+        ValueError: If the supplied annualization factor is not a finite positive number.
     """
-    return _compute_te_ir_errors(return_diffs, infer_annualisation_factor_from_df(return_diffs))
+    if annualization_factor is None:
+        annualization_factor = infer_annualisation_factor_from_df(return_diffs)
+    elif (isinstance(annualization_factor, bool)
+          or not isinstance(annualization_factor, Real)
+          or not np.isfinite(float(annualization_factor))
+          or annualization_factor <= 0):
+        raise ValueError("annualization_factor must be a finite positive number")
+    return _compute_te_ir_errors(return_diffs, float(annualization_factor))
 
 
 def _compute_te_ir_errors(
@@ -134,7 +150,8 @@ def _compute_te_ir_errors(
 
 
 def compute_info_ratio_table(
-        return_diffs_dict: Dict[str, pd.DataFrame]
+        return_diffs_dict: Dict[str, pd.DataFrame],
+        annualization_factor: Optional[float] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Compute whole-sample TE and IR tables across return-differential panels.
 
@@ -143,15 +160,21 @@ def compute_info_ratio_table(
 
     Args:
         return_diffs_dict: Mapping of asset class label to return-diffs DataFrame.
+        annualization_factor: Periods per year for every panel. None preserves separate
+            index inference and its fallback warning for each panel.
 
     Returns:
         Tuple of (te_table, ir_table) DataFrames, columns = asset classes,
         rows = strategies.
+
+    Raises:
+        ValueError: If the supplied annualization factor is not a finite positive number.
     """
     te_ac_datas = []
     ir_ac_datas = []
     for ac, data in return_diffs_dict.items():
-        te, ir = compute_te_ir_errors(return_diffs=data)
+        te, ir = compute_te_ir_errors(
+            return_diffs=data, annualization_factor=annualization_factor)
         te_ac_datas.append(te.rename(ac))
         ir_ac_datas.append(ir.rename(ac))
     te_table = pd.concat(te_ac_datas, axis=1, sort=False)

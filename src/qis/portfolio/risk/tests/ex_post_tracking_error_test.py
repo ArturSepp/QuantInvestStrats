@@ -410,3 +410,52 @@ def test_compute_te_ir_errors_does_not_coerce_numeric_strings():
     with pytest.raises(TypeError):
         qis.compute_te_ir_errors(panel)
     pd.testing.assert_frame_equal(panel, before)
+
+
+@pytest.mark.parametrize('factor', [1.0, 12.5, 252])
+def test_te_ir_explicit_factor_on_irregular_dates(factor: float) -> None:
+    """Use the given units for both statistics and skip index inference entirely."""
+    samples = [[0.05, -0.02, 0.01, 0.03], [0.03, None, -0.04, 0.02]]
+    panel = pd.DataFrame(
+        dict(zip(['X', 'Y'], samples)),
+        index=pd.to_datetime(['2024-01-03', '2024-01-05', '2024-02-09', '2024-04-12']),
+        dtype='Float64')
+    expected_te, expected_ir = _pairwise_te_ir(samples, panel.columns, annualisation=factor)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        te, ir = qis.compute_te_ir_errors(panel, annualization_factor=factor)
+        te_table, ir_table = qis.compute_info_ratio_table(
+            {'First': panel, 'Second': 2 * panel}, annualization_factor=factor)
+    pd.testing.assert_series_equal(te, expected_te, rtol=1e-12, atol=0)
+    pd.testing.assert_series_equal(ir, expected_ir, rtol=1e-12, atol=0)
+    pd.testing.assert_series_equal(te_table['First'], te.rename('First'))
+    pd.testing.assert_series_equal(te_table['Second'], (2 * te).rename('Second'))
+    pd.testing.assert_series_equal(ir_table['Second'], ir.rename('Second'))
+
+
+def test_te_ir_none_preserves_frequency_inference_and_warning() -> None:
+    irregular = pd.DataFrame(
+        {'X': [0.01, 0.02, 0.03]},
+        index=pd.to_datetime(['2024-01-03', '2024-01-05', '2024-02-09']))
+    monthly = irregular.set_axis(pd.date_range('2024-01-31', periods=3, freq='ME'))
+    with pytest.warns(UserWarning, match='cannot infer.*252'):
+        default = qis.compute_te_ir_errors(irregular)
+    with pytest.warns(UserWarning, match='cannot infer.*252'):
+        explicit_none = qis.compute_te_ir_errors(irregular, annualization_factor=None)
+    with pytest.warns(UserWarning, match='cannot infer.*252'):
+        tables = qis.compute_info_ratio_table(
+            {'Daily': irregular, 'Monthly': monthly}, annualization_factor=None)
+    for before, after, table in zip(default, explicit_none, tables):
+        pd.testing.assert_series_equal(after, before, check_exact=True)
+        pd.testing.assert_series_equal(table['Daily'], before.rename('Daily'))
+        pd.testing.assert_series_equal(
+            table['Monthly'], (before * np.sqrt(12 / 252)).rename('Monthly'))
+
+
+@pytest.mark.parametrize('invalid', [0, -1.0, np.nan, np.inf, -np.inf, True, '252'])
+def test_te_ir_rejects_invalid_annualization_factor(invalid) -> None:
+    panel = pd.DataFrame({'X': [0.01, 0.02, 0.03]})
+    with pytest.raises(ValueError, match='annualization_factor'):
+        qis.compute_te_ir_errors(panel, annualization_factor=invalid)
+    with pytest.raises(ValueError, match='annualization_factor'):
+        qis.compute_info_ratio_table({'Panel': panel}, annualization_factor=invalid)

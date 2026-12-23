@@ -949,6 +949,65 @@ class RiskModel:
             ValueError: If the factor block is missing or weights violate the
                 alignment policy.
         """
+        _, factor_variance, residual_variance = self._tre_factor_terms_at_date(
+            benchmark_weights, portfolio_weights, date, strict)
+        return pd.Series({
+            'tracking_error': np.sqrt(factor_variance + residual_variance),
+            'factor_te': np.sqrt(factor_variance),
+            'residual_te': np.sqrt(residual_variance),
+        }, dtype=float)
+
+    def compute_tre_factor_contributions_at_date(
+        self,
+        benchmark_weights: pd.Series,
+        portfolio_weights: pd.Series,
+        date: pd.Timestamp,
+        strict: bool = True,
+    ) -> pd.Series:
+        """Attribute tracking error to the fitted factors and residual risk.
+
+        For active weights ``d``, exposures ``e = B' d`` and factor covariance
+        ``Sigma_x``, the signed Euler contributions are ``e_j (Sigma_x e)_j / TE``.
+        The residual contributes ``d' D d / TE``. The sum equals the factor-block
+        tracking error from :meth:`compute_tre_decomposition_at_date`, even if
+        the supplied asset covariance implies a different total.
+
+        Args:
+            benchmark_weights: Benchmark weights indexed by asset. Use zero weights
+                to attribute total portfolio volatility.
+            portfolio_weights: Portfolio weights indexed by asset.
+            date: Exact covariance-grid date.
+            strict: If True, reject material weights outside the covariance universe.
+
+        Returns:
+            Series in loading-column order followed by ``Residual``, in the same
+            units as tracking error. All entries are zero when tracking error is zero.
+
+        Raises:
+            KeyError: If ``date`` is outside the exact covariance grid.
+            ValueError: If the factor block is missing, weights violate the alignment
+                policy or a fitted factor already has the label ``Residual``.
+        """
+        exposures, factor_variance, residual_variance = self._tre_factor_terms_at_date(
+            benchmark_weights, portfolio_weights, date, strict)
+        if 'Residual' in exposures.index:
+            raise ValueError("Residual label cannot also be a fitted factor")
+        tracking_error = np.sqrt(factor_variance + residual_variance)
+        if tracking_error == 0.0:
+            return pd.Series(0.0, index=exposures.index.insert(len(exposures), 'Residual'))
+        assert self.factor_covar is not None
+        contributions = exposures * (self.factor_covar[pd.Timestamp(date)] @ exposures)
+        contributions.loc['Residual'] = residual_variance
+        return contributions / tracking_error
+
+    def _tre_factor_terms_at_date(
+        self,
+        benchmark_weights: pd.Series,
+        portfolio_weights: pd.Series,
+        date: pd.Timestamp,
+        strict: bool,
+    ) -> tuple[pd.Series, float, float]:
+        """Return active factor exposures, systematic variance and residual variance."""
         self._require_factor_block()
         assert self.factor_loadings is not None
         assert self.factor_covar is not None
@@ -970,11 +1029,7 @@ class RiskModel:
             factor_exposures @ self.factor_covar[date] @ factor_exposures)
         residual_variance = float(
             active_weights.pow(2.0) @ self.residual_vars[date])
-        return pd.Series({
-            'tracking_error': np.sqrt(factor_variance + residual_variance),
-            'factor_te': np.sqrt(factor_variance),
-            'residual_te': np.sqrt(residual_variance),
-        }, dtype=float)
+        return factor_exposures, factor_variance, residual_variance
 
     def compute_tre_decomposition_history(self,
                                           benchmark_weights: WeightInput,

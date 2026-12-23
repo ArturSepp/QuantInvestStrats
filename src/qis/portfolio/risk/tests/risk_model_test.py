@@ -954,3 +954,72 @@ def test_decomposition_public_method_routes_through_strict_aligner() -> None:
             benchmark_weights=pd.Series({'X0': 1.0}),
             portfolio_weights=pd.Series({'X0': 0.8, 'OUTSIDE': 0.2}),
             date=DATE_1)
+
+
+def test_tre_factor_contributions_sum_on_random_long_short_weights() -> None:
+    """Reconcile signed contributions with both risk views on a consistent model."""
+    model = _consistent_factor_model()
+    rng = np.random.default_rng(481)
+    for date in model.dates:
+        assets = model.covar[date].index
+        benchmark = pd.Series(rng.dirichlet(np.ones(len(assets))), index=assets)
+        active = pd.Series(rng.normal(size=len(assets)), index=assets)
+        portfolio = benchmark + active - active.mean()
+        result = model.compute_tre_factor_contributions_at_date(
+            benchmark, portfolio.iloc[::-1], date)
+        parts = model.compute_tre_decomposition_at_date(benchmark, portfolio, date)
+        total = model.compute_tre_at_date(benchmark, portfolio, date)
+        assert result.index.tolist() == ['F0', 'F1', 'F2', 'Residual']
+        np.testing.assert_allclose(result.sum(), parts.tracking_error, rtol=1e-12, atol=0.0)
+        np.testing.assert_allclose(result.sum(), total, rtol=1e-12, atol=0.0)
+        np.testing.assert_allclose(result['Residual'] * total, parts.residual_te ** 2,
+                                   rtol=1e-12, atol=0.0)
+
+
+def test_tre_factor_contributions_zero_benchmark_and_hedge() -> None:
+    """Factor-block volatility can include a negative hedge even with long asset weights."""
+    loadings = pd.DataFrame([[1.0, -0.25]], index=['A'], columns=FACTORS)
+    factors = pd.DataFrame([[4.0, 1.0], [1.0, 1.0]], index=FACTORS, columns=FACTORS)
+    model = RiskModel(
+        covar={DATE_1: pd.DataFrame([[9.0]], index=['A'], columns=['A'])},
+        factor_loadings={DATE_1: loadings},
+        factor_covar={DATE_1: factors.iloc[::-1, ::-1]},
+        residual_vars={DATE_1: pd.Series({'A': 0.4375})})
+    weights = pd.Series({'A': 1.0, 'OUTSIDE': 2.0})
+    benchmark = pd.Series({'A': 0.0})
+    with pytest.raises(ValueError, match='portfolio_weights.*OUTSIDE'):
+        model.compute_tre_factor_contributions_at_date(benchmark, weights, DATE_1)
+    result = model.compute_tre_factor_contributions_at_date(
+        benchmark, weights, DATE_1, strict=False)
+    # Factor variance is 4 - 0.50 + 0.0625. With the residual, volatility is 2.
+    expected = pd.Series({'Market': 1.875, 'Rates': -0.09375, 'Residual': 0.21875})
+    pd.testing.assert_series_equal(result, expected, check_exact=True)
+
+
+def test_tre_factor_contributions_zero_tracking_error() -> None:
+    weights = pd.Series({'C': 0.3, 'A': 0.7})
+    result = _factor_model().compute_tre_factor_contributions_at_date(
+        weights, pd.Series({'A': 0.7, 'B': np.nan, 'C': 0.3}), DATE_1)
+    pd.testing.assert_series_equal(
+        result, pd.Series(0.0, index=['Market', 'Rates', 'Residual']), check_exact=True)
+
+
+def test_tre_factor_contributions_require_factor_block() -> None:
+    weights = pd.Series({'A': 1.0})
+    with pytest.raises(ValueError, match='factor_loadings'):
+        _model().compute_tre_factor_contributions_at_date(weights, weights, DATE_1)
+    partial = RiskModel(covar={DATE_1: _covar()}, factor_loadings={DATE_1: _loadings()})
+    with pytest.raises(ValueError, match='factor_covar'):
+        partial.compute_tre_factor_contributions_at_date(weights, weights, DATE_1)
+
+
+def test_tre_factor_contributions_reject_residual_label_collision() -> None:
+    model = RiskModel(
+        covar={DATE_1: _covar()},
+        factor_loadings={DATE_1: _loadings().rename(columns={'Rates': 'Residual'})},
+        factor_covar={DATE_1: _factor_covar().rename(
+            index={'Rates': 'Residual'}, columns={'Rates': 'Residual'})},
+        residual_vars={DATE_1: _residual_vars()})
+    with pytest.raises(ValueError, match='Residual'):
+        model.compute_tre_factor_contributions_at_date(
+            pd.Series({'A': 0.0}), pd.Series({'A': 1.0}), DATE_1)
