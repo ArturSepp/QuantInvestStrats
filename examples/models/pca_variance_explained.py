@@ -7,6 +7,7 @@ quarterly observations with ``qis.plot_stack``.
 Run with ``python -m examples.models.pca_variance_explained``.
 """
 
+from enum import Enum
 import matplotlib.pyplot as plt
 import pandas as pd
 
@@ -60,5 +61,15 @@ def run_example(show: bool = True) -> pd.DataFrame:
     return pca_shares
 
 
+class Locals(Enum):
+    PCA_VARIANCE_EXPLAINED = 1
+
+
+def run_local(local: Locals):
+    if local is not Locals.PCA_VARIANCE_EXPLAINED:
+        raise ValueError(f'Unknown local case: {local}')
+    return run_example()
+
+
 if __name__ == '__main__':
-    run_example()
+    run_local(local=Locals.PCA_VARIANCE_EXPLAINED)

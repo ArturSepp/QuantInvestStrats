@@ -36,7 +36,7 @@ def make_cluster_inputs():
     return clusters, linkages, cutoffs
 
 
-def main(output_dir=None):
+def plot_dendrograms(output_dir=None):
     """Draw a standalone tree and a report page with caller-supplied axes."""
     clusters, linkages, cutoffs = make_cluster_inputs()
     ax = qis.plot_dendrogram(linkages["Group A"], clusters["Group A"].index,
@@ -78,7 +78,7 @@ def run_local(local: Locals, output_path: str = None):
     output = qis.get_output_path(output_path) if local == Locals.EXPORT else None
     if output_path is not None:
         output = qis.get_output_path(output_path)
-    return main(output_dir=output)
+    return plot_dendrograms(output_dir=output)
 
 
 if __name__ == "__main__":

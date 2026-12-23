@@ -6,6 +6,7 @@ EWMA covariances are sampled monthly after a three-span burn-in. The allocations
 are fixed illustrations, not optimised portfolios or realised strategy histories.
 """
 
+from enum import Enum
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -129,5 +130,15 @@ def save_tail_appendix(directory: Path) -> None:
             plt.close(fig)
 
 
+class Locals(Enum):
+    GAUSSIAN_VAR_MONITORING = 1
+
+
+def run_local(local: Locals):
+    if local is not Locals.GAUSSIAN_VAR_MONITORING:
+        raise ValueError(f'Unknown local case: {local}')
+    return run_example()
+
+
 if __name__ == '__main__':
-    run_example()
+    run_local(local=Locals.GAUSSIAN_VAR_MONITORING)

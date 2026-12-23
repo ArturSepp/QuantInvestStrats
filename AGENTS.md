@@ -77,6 +77,20 @@
   A completed check leaves no new temporary environment, package tree or build directory.
 <!-- END ENVIRONMENT REUSE -->
 
+<!-- BEGIN LOCAL RUNNERS -->
+## Local Python runners (mandatory)
+
+- Every local runner, including research scripts, backtests, diagnostics, examples and
+  paper replication scripts, must define `class Locals(Enum)` and `run_local(local: Locals)`.
+  This applies in every directory, even for a single case. Keep any additional parameters.
+- The `if __name__ == '__main__':` guard must contain only a direct call to
+  `run_local(local=Locals.<CASE>)` with an explicit enum member. Preserve the user's selected
+  case and settings when editing. Put any run-all logic inside the dispatcher.
+- Never replace `Locals` or `run_local` with `main()`, wrap the local entry point in `main()`,
+  or route it through a command-line parser. If a CLI is needed, keep it separate and
+  have it call `run_local(local=...)`.
+<!-- END LOCAL RUNNERS -->
+
 # AGENTS.md
 
 Guidance for AI coding agents working in the **QuantInvestStrats** repository.
@@ -181,8 +195,7 @@ Supported Python is >= 3.11.5; CI runs the matrix 3.11 – 3.14.
 - Component development diagnostics live beside their implementation in
   `run_local/<subject>_run.py`. They use `class Locals(Enum)`, `run_local(local=...)`, and a main
   guard containing only that call. Production modules never import `run_local`, and wheels exclude
-  the runner packages. Repository-level examples retain their established example-runner
-  convention because they demonstrate larger user workflows rather than component development.
+  the runner packages. Repository-level examples also use the local runner convention.
 - Line length 100 (`ruff`, rules `E`, `F`, `W`). Run `ruff check` on the files you touched
   before finishing; CI gates the diff, not the repository. The isort rule `I` is deliberately
   not selected — it contradicts the import convention above.

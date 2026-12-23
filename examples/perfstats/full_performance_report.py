@@ -78,5 +78,15 @@ def run(universe: Universe = Universe.ETFS,
     plt.show()
 
 
+class Locals(Enum):
+    FULL_PERFORMANCE_REPORT = 1
+
+
+def run_local(local: Locals):
+    if local is not Locals.FULL_PERFORMANCE_REPORT:
+        raise ValueError(f'Unknown local case: {local}')
+    return run(universe=Universe.ETFS)
+
+
 if __name__ == '__main__':
-    run(universe=Universe.ETFS)
+    run_local(local=Locals.FULL_PERFORMANCE_REPORT)

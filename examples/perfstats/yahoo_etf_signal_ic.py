@@ -3,6 +3,7 @@
 From the QIS checkout run python -m examples.perfstats.yahoo_etf_signal_ic.
 Pass prices_csv to run_example to replay saved daily adjusted closes (date by ticker).
 """
+from enum import Enum
 from pathlib import Path
 
 import numpy as np
@@ -129,5 +130,15 @@ def run_example(prices_csv: str | Path | None = None) -> None:
     print(membership.to_string())
 
 
+class Locals(Enum):
+    YAHOO_ETF_SIGNAL_IC = 1
+
+
+def run_local(local: Locals):
+    if local is not Locals.YAHOO_ETF_SIGNAL_IC:
+        raise ValueError(f'Unknown local case: {local}')
+    return run_example()
+
+
 if __name__ == '__main__':
-    run_example()
+    run_local(local=Locals.YAHOO_ETF_SIGNAL_IC)

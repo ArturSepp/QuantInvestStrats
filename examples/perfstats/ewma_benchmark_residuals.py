@@ -3,6 +3,7 @@
 Run offline with python -m examples.perfstats.ewma_benchmark_residuals. Prices come
 from the fixed-seed QIS synthetic universe. All payoffs are sums of monthly log returns.
 """
+from enum import Enum
 import numpy as np
 import pandas as pd
 
@@ -36,8 +37,14 @@ def benchmark_adjustment(assets: pd.DataFrame, benchmarks: pd.DataFrame,
                                    loadings_by_date=snapshots)
 
 
-def main(ewma_span: int = 36) -> None:
+class Locals(Enum):
+    EWMA_BENCHMARK_RESIDUALS = 1
+
+
+def run_local(local: Locals, ewma_span: int = 36) -> None:
     """Print the opening betas and the two benchmark contributions for the final quarter."""
+    if local is not Locals.EWMA_BENCHMARK_RESIDUALS:
+        raise ValueError(f'Unknown local case: {local}')
     assets, benchmarks = monthly_inputs()
     decisions = assets.loc['2018-12-31':].index
     adjustment = benchmark_adjustment(assets, benchmarks, decisions[:-1], ewma_span=ewma_span)
@@ -67,4 +74,4 @@ def main(ewma_span: int = 36) -> None:
 
 
 if __name__ == '__main__':
-    main()
+    run_local(local=Locals.EWMA_BENCHMARK_RESIDUALS)

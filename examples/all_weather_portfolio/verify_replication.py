@@ -1,5 +1,7 @@
 """Cross-check the article's tables with independent calculations on the frozen inputs."""
 
+from enum import Enum
+import sys
 import argparse
 import hashlib
 from pathlib import Path
@@ -190,9 +192,23 @@ def verify(results):
     )
 
 
-if __name__ == "__main__":
+def _cli_results():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "results", type=Path, nargs="?", default=Path(__file__).resolve().parent / "results"
-    )
-    verify(parser.parse_args().results)
+    parser.add_argument("results", type=Path)
+    return parser.parse_args().results
+
+
+class Locals(Enum):
+    VERIFY_REPLICATION = 1
+
+
+def run_local(local: Locals, *, results=Path(__file__).resolve().parent / "results"):
+    if local is not Locals.VERIFY_REPLICATION:
+        raise ValueError(f'Unknown local case: {local}')
+    if __name__ == '__main__' and len(sys.argv) > 1:
+        results = _cli_results()
+    return verify(results)
+
+
+if __name__ == '__main__':
+    run_local(local=Locals.VERIFY_REPLICATION)

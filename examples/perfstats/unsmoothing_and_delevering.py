@@ -34,6 +34,7 @@ is about -0.282 and the reported volatility factor is 0.78. Treat both
 unsmoothing estimates as sensitivity analyses, not validated latent returns.
 The example prints the diagnostics and the observed range of Sharpe ratios.
 """
+from enum import Enum
 import os
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -68,8 +69,14 @@ def load_data() -> pd.DataFrame:
     return pd.read_parquet(DATA_PATH)
 
 
-def main() -> pd.DataFrame:
+class Locals(Enum):
+    UNSMOOTHING_AND_DELEVERING = 1
+
+
+def run_local(local: Locals) -> pd.DataFrame:
     """Run the walkthrough and return the common quarterly NAV panel used by its table."""
+    if local is not Locals.UNSMOOTHING_AND_DELEVERING:
+        raise ValueError(f'Unknown local case: {local}')
     prices = load_data()
     print(f"Loaded {prices.shape[0]} weekly NAVs from "
           f"{prices.index.min():%Y-%m-%d} to {prices.index.max():%Y-%m-%d}")
@@ -219,4 +226,4 @@ def main() -> pd.DataFrame:
 
 
 if __name__ == '__main__':
-    main()
+    run_local(local=Locals.UNSMOOTHING_AND_DELEVERING)

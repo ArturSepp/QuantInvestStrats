@@ -404,29 +404,34 @@ def load_long_vol_prices(file_name: str = LOCAL_FILE_NAME,
     return qis.load_df_from_csv(file_name=file_name, local_path=local_path)
 
 
-class UnitTests(Enum):
+class Locals(Enum):
     UNIVERSE_TABLE = 1
     FETCH_AND_SAVE = 2
     LOAD_AND_REPORT = 3
+    ALL = 4
 
 
-def run_unit_test(unit_test: UnitTests):
+def run_local(local: Locals):
 
-    if unit_test == UnitTests.UNIVERSE_TABLE:
+    if local == Locals.ALL:
+        for case in Locals:
+            if case != Locals.ALL:
+                run_local(local=case)
+    elif local == Locals.UNIVERSE_TABLE:
         table = get_universe_table()
         print(table)
         print(table['group'].value_counts())
         print(table['provider'].value_counts())
         print(f"flagged entries:\n{table.loc[table['flag'] != '', 'flag']}")
 
-    elif unit_test == UnitTests.FETCH_AND_SAVE:
+    elif local == Locals.FETCH_AND_SAVE:
         ticker_to_name = get_ticker_to_name()
         prices = fetch_long_vol_prices(ticker_to_name=ticker_to_name)
         print(prices)
         print(prices.apply(lambda x: x.first_valid_index()).sort_values())
         save_long_vol_prices(prices=prices)
 
-    elif unit_test == UnitTests.LOAD_AND_REPORT:
+    elif local == Locals.LOAD_AND_REPORT:
         prices = load_long_vol_prices()
         ticker_to_name = get_ticker_to_name()
         group_data = get_group_data(ticker_to_name=ticker_to_name).reindex(index=prices.columns).dropna()
@@ -439,12 +444,4 @@ def run_unit_test(unit_test: UnitTests):
 
 
 if __name__ == '__main__':
-
-    unit_test = UnitTests.FETCH_AND_SAVE
-
-    is_run_all_tests = False
-    if is_run_all_tests:
-        for unit_test in UnitTests:
-            run_unit_test(unit_test=unit_test)
-    else:
-        run_unit_test(unit_test=unit_test)
+    run_local(local=Locals.FETCH_AND_SAVE)

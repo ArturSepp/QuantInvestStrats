@@ -3,6 +3,7 @@
 The example builds a point-in-time EWMA covariance model and reports ex-ante tracking error,
 benchmark beta, and Euler marginal tracking-error contributions.
 """
+from enum import Enum
 import pandas as pd
 
 import qis
@@ -64,5 +65,15 @@ def run_example() -> None:
     print((100.0 * marginal_tre).round(2).to_string())
 
 
+class Locals(Enum):
+    EX_ANTI_TRACKING_ERROR_AND_RISK = 1
+
+
+def run_local(local: Locals):
+    if local is not Locals.EX_ANTI_TRACKING_ERROR_AND_RISK:
+        raise ValueError(f'Unknown local case: {local}')
+    return run_example()
+
+
 if __name__ == '__main__':
-    run_example()
+    run_local(local=Locals.EX_ANTI_TRACKING_ERROR_AND_RISK)

@@ -7,6 +7,7 @@ from the investment year enters that year's signal estimate.
 Run with ``python -m examples.portfolios.seasonality_backtest``.
 """
 
+from enum import Enum
 import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
@@ -72,5 +73,15 @@ def run_example(show: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
     return navs, decisions
 
 
+class Locals(Enum):
+    SEASONALITY_BACKTEST = 1
+
+
+def run_local(local: Locals):
+    if local is not Locals.SEASONALITY_BACKTEST:
+        raise ValueError(f'Unknown local case: {local}')
+    return run_example()
+
+
 if __name__ == '__main__':
-    run_example()
+    run_local(local=Locals.SEASONALITY_BACKTEST)

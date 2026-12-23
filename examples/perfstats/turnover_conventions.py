@@ -5,6 +5,7 @@ monthly. The first portfolio is 100% funded; the second applies the same weights
 exposure and borrows 100% of NAV. Financing costs and trading costs are omitted so the turnover
 definitions are the only difference between the cases.
 """
+from enum import Enum
 from typing import Dict, Tuple
 
 import matplotlib.pyplot as plt
@@ -106,7 +107,13 @@ def compute_convention_comparison(
     return pd.DataFrame(results)
 
 
-def main() -> None:
+class Locals(Enum):
+    TURNOVER_CONVENTIONS = 1
+
+
+def run_local(local: Locals) -> None:
+    if local is not Locals.TURNOVER_CONVENTIONS:
+        raise ValueError(f'Unknown local case: {local}')
     prices = fetch_monthly_prices()
     comparisons: Dict[str, pd.DataFrame] = {
         '100% funded tactical SPY/TLT': compute_convention_comparison(
@@ -139,4 +146,4 @@ def main() -> None:
 
 
 if __name__ == '__main__':
-    main()
+    run_local(local=Locals.TURNOVER_CONVENTIONS)

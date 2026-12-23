@@ -5,6 +5,7 @@ predictions, fitted parameters, and a formatted equation string.
 Run with:
     python -m examples.models.multivariate_ols
 """
+from enum import Enum
 import numpy as np
 import pandas as pd
 
@@ -61,5 +62,15 @@ def run() -> None:
     print(f"\nFitted equation (no intercept): {label_noint}")
 
 
+class Locals(Enum):
+    MULTIVARIATE_OLS = 1
+
+
+def run_local(local: Locals):
+    if local is not Locals.MULTIVARIATE_OLS:
+        raise ValueError(f'Unknown local case: {local}')
+    return run()
+
+
 if __name__ == '__main__':
-    run()
+    run_local(local=Locals.MULTIVARIATE_OLS)

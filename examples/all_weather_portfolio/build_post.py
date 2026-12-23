@@ -1,5 +1,7 @@
 """Build a standalone HTML edition of the Markdown post with embedded figures and downloads."""
 
+from enum import Enum
+import sys
 import argparse
 import base64
 import mimetypes
@@ -78,9 +80,25 @@ def render(post, output):
     )
 
 
-if __name__ == "__main__":
+def _cli_options():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--post", type=Path, default=HERE / "post.md")
     parser.add_argument("--output", type=Path, default=HERE / "post.html")
-    args = parser.parse_args()
-    render(args.post, args.output)
+    return parser.parse_args()
+
+
+class Locals(Enum):
+    BUILD_POST = 1
+
+
+def run_local(local: Locals, *, post=HERE / "post.md", output=HERE / "post.html"):
+    if local is not Locals.BUILD_POST:
+        raise ValueError(f'Unknown local case: {local}')
+    if __name__ == '__main__' and len(sys.argv) > 1:
+        args = _cli_options()
+        post, output = args.post, args.output
+    return render(post, output)
+
+
+if __name__ == '__main__':
+    run_local(local=Locals.BUILD_POST)

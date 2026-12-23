@@ -5,6 +5,7 @@ reports 36-month EWMA realised tracking error, whole-sample tracking error and i
 ratio, and point-in-time 36-month EWMA benchmark beta and annualised alpha.
 """
 
+from enum import Enum
 import pandas as pd
 
 import qis
@@ -80,5 +81,15 @@ def run_example() -> None:
     print(f'Latest EWMA annualised alpha: {100.0 * annualised_alpha.iloc[-1, 0]:.2f}%')
 
 
+class Locals(Enum):
+    EX_POST_TRACKING_ERROR_AND_RISK = 1
+
+
+def run_local(local: Locals):
+    if local is not Locals.EX_POST_TRACKING_ERROR_AND_RISK:
+        raise ValueError(f'Unknown local case: {local}')
+    return run_example()
+
+
 if __name__ == '__main__':
-    run_example()
+    run_local(local=Locals.EX_POST_TRACKING_ERROR_AND_RISK)

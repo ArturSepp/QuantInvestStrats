@@ -122,7 +122,7 @@ def test_unsmoothing_narrative(yahoo_panel, capsys, monkeypatch):
     weekly.columns = ['OCSL', 'Oaktree GCF', 'SPX', 'US HY', 'US Agg']
     monkeypatch.setattr(pd, 'read_parquet', lambda *args, **kwargs: weekly)
     namespace = runpy.run_module('examples.perfstats.unsmoothing_and_delevering')
-    summary = namespace['main']()
+    summary = namespace['run_local'](local=namespace['Locals'].UNSMOOTHING_AND_DELEVERING)
     output = capsys.readouterr().out
     assert 'Common quarterly evaluation window:' in output
     sharpes = [float(value) for value in re.findall(r'Sharpe = ([+-]\d+\.\d+)', output)]

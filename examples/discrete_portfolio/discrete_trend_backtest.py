@@ -13,6 +13,7 @@ Change ``INTERVAL`` to ``"1m"`` and ``PERIOD`` to ``"5d"`` for a denser recent s
 by yfinance.
 """
 
+from enum import Enum
 # packages
 from dataclasses import dataclass, field
 from typing import List, Optional
@@ -314,5 +315,15 @@ def run_example(
     return result
 
 
+class Locals(Enum):
+    DISCRETE_TREND_BACKTEST = 1
+
+
+def run_local(local: Locals):
+    if local is not Locals.DISCRETE_TREND_BACKTEST:
+        raise ValueError(f'Unknown local case: {local}')
+    return run_example()
+
+
 if __name__ == '__main__':
-    run_example()
+    run_local(local=Locals.DISCRETE_TREND_BACKTEST)

@@ -3,6 +3,7 @@
 Run offline from the repository root with python -m examples.perfstats.signal_ic_asset_membership.
 All returns are end-labelled log increments. The two-asset minimum illustrates membership.
 """
+from enum import Enum
 import numpy as np
 import pandas as pd
 
@@ -92,8 +93,14 @@ def show_decision_calendar(returns, score, decisions):
             print(f'  {row.asset} excluded: {reason}')
 
 
-def main():
+class Locals(Enum):
+    SIGNAL_IC_ASSET_MEMBERSHIP = 1
+
+
+def run_local(local: Locals):
     """Print each cross-section for the 2025 March-to-June worked example."""
+    if local is not Locals.SIGNAL_IC_ASSET_MEMBERSHIP:
+        raise ValueError(f'Unknown local case: {local}')
     returns, score, decisions = worked_inputs()
     print('2025 | M reports monthly, Q quarterly | minimum 2 matched assets for a rank IC')
     show_native(returns, score, decisions)
@@ -101,4 +108,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    run_local(local=Locals.SIGNAL_IC_ASSET_MEMBERSHIP)

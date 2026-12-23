@@ -3,6 +3,7 @@
 Run python -m examples.perfstats.yahoo_etf_signal_factsheet to use the configured output directory.
 Pass output_dir or prices_csv to run_example to override the destination or replay saved closes.
 """
+from enum import Enum
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -342,5 +343,15 @@ def run_example(output_dir: str | Path | None = None, *,
         print(path)
 
 
+class Locals(Enum):
+    YAHOO_ETF_SIGNAL_FACTSHEET = 1
+
+
+def run_local(local: Locals):
+    if local is not Locals.YAHOO_ETF_SIGNAL_FACTSHEET:
+        raise ValueError(f'Unknown local case: {local}')
+    return run_example()
+
+
 if __name__ == '__main__':
-    run_example()
+    run_local(local=Locals.YAHOO_ETF_SIGNAL_FACTSHEET)

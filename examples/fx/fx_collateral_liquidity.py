@@ -1,5 +1,7 @@
 """Two synthetic FX liquidity reconciliations. Run python -m examples.fx.fx_collateral_liquidity."""
 
+from enum import Enum
+import sys
 from argparse import ArgumentParser
 from pathlib import Path
 
@@ -115,12 +117,21 @@ def run_example(verbose=True):
     return cases
 
 
-if __name__ == "__main__":
+def _cli_output():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--output-dir", type=Path, help="Write the daily, cutoff and summary tables."
-    )
-    directory = parser.parse_args().output_dir
+    parser.add_argument("--output-dir", type=Path, help="Write the reconciled tables.")
+    return parser.parse_args().output_dir
+
+
+class Locals(Enum):
+    FX_COLLATERAL_LIQUIDITY = 1
+
+
+def run_local(local: Locals, *, directory=None):
+    if local is not Locals.FX_COLLATERAL_LIQUIDITY:
+        raise ValueError(f'Unknown local case: {local}')
+    if __name__ == '__main__' and len(sys.argv) > 1:
+        directory = _cli_output()
     examples = run_example()
     if directory is not None:
         directory.mkdir(parents=True, exist_ok=True)
@@ -128,3 +139,8 @@ if __name__ == "__main__":
             daily.to_csv(directory / f"{case}_daily.csv")
             result.reconciliation.to_csv(directory / f"{case}_cutoffs.csv")
             result.summary.to_csv(directory / f"{case}_summary.csv")
+    return examples
+
+
+if __name__ == '__main__':
+    run_local(local=Locals.FX_COLLATERAL_LIQUIDITY)
