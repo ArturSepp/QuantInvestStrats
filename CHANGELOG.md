@@ -7,6 +7,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.5.0] - 2026-12-23
+
 ### Added
 
 - `RiskModel.compute_tre_factor_contributions_at_date` reports signed tracking-error

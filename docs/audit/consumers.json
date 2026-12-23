@@ -4,11 +4,11 @@
   "consumers": {
     "optimalportfolios": {
       "url": "https://github.com/ArturSepp/OptimalPortfolios.git",
-      "commit": "9212b59c630d64e9dc29238141ccdfae4097d93e",
+      "commit": "8e52ddc39f8be65b49fc2da51b4a10a22ec678f2",
       "distinct_symbols": 158,
-      "call_sites": 1219,
-      "files_scanned": 416,
-      "files_using_qis": 149,
+      "call_sites": 1226,
+      "files_scanned": 430,
+      "files_using_qis": 152,
       "symbols": [
         "ALPHA_AN_CI_HIGH_COLUMN",
         "ALPHA_AN_CI_LOW_COLUMN",
@@ -172,10 +172,10 @@
     },
     "trendfollowing": {
       "url": "https://github.com/ArturSepp/TrendFollowingSystems.git",
-      "commit": "ee2279f5fb43d8279ead26c612c412a5bae17652",
+      "commit": "03db530316aff181776d74030773fcfa6e4f44b4",
       "distinct_symbols": 87,
       "call_sites": 430,
-      "files_scanned": 106,
+      "files_scanned": 110,
       "files_using_qis": 37,
       "symbols": [
         "BenchmarkReturnsQuantilesRegime",
@@ -269,15 +269,14 @@
     },
     "privateassets": {
       "url": "https://github.com/ArturSepp/privateassets.git",
-      "commit": "883f3e5bc2c2605d7266a5f7cd04a75ff103671f",
-      "distinct_symbols": 5,
-      "call_sites": 9,
-      "files_scanned": 39,
+      "commit": "7d4d8a84310904a780562f7a7af1af780d9d9be4",
+      "distinct_symbols": 4,
+      "call_sites": 8,
+      "files_scanned": 48,
       "files_using_qis": 5,
       "symbols": [
         "BootstrapType",
         "TimePeriod",
-        "estimate_rolling_ewma_covar",
         "generate_bootstrapped_indices",
         "unsmooth_returns_glm"
       ]

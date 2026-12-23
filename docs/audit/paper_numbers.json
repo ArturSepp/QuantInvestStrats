@@ -1,6 +1,6 @@
 {
   "generated_by": "tools/paper_audit.py",
-  "measured_at_commit": "eb833a67307e8d0bb0d9708051b4f0dfbe467cfc",
+  "measured_at_commit": "55268f27e722ebaac49b5fb4a3555a626323e71a",
   "note": "every number paper.md quotes. Regenerate with python tools/paper_audit.py; the package paper-audit test fails when this file and the repository disagree.",
   "metrics": {
     "active_months": {
@@ -46,50 +46,50 @@
       "paper_phrase": "14 capability groups"
     },
     "collected_tests": {
-      "value": 9941,
+      "value": 10032,
       "how": "pytest --collect-only -q, summed over files, core install",
       "live": false,
       "paper_phrase": null
     },
     "commits": {
-      "value": 1240,
+      "value": 1280,
       "how": "git rev-list --count HEAD",
       "live": false,
       "paper_phrase": null
     },
     "consumer_optimalportfolios_call_sites": {
-      "value": 1219,
-      "how": "tools/audit_consumers.py at 9212b59c630d",
+      "value": 1226,
+      "how": "tools/audit_consumers.py at 8e52ddc39f8b",
       "live": false,
       "paper_phrase": null
     },
     "consumer_optimalportfolios_symbols": {
       "value": 158,
-      "how": "tools/audit_consumers.py at 9212b59c630d",
+      "how": "tools/audit_consumers.py at 8e52ddc39f8b",
       "live": false,
       "paper_phrase": null
     },
     "consumer_privateassets_call_sites": {
-      "value": 9,
-      "how": "tools/audit_consumers.py at 883f3e5bc2c2",
+      "value": 8,
+      "how": "tools/audit_consumers.py at 7d4d8a843109",
       "live": false,
       "paper_phrase": null
     },
     "consumer_privateassets_symbols": {
-      "value": 5,
-      "how": "tools/audit_consumers.py at 883f3e5bc2c2",
+      "value": 4,
+      "how": "tools/audit_consumers.py at 7d4d8a843109",
       "live": false,
       "paper_phrase": null
     },
     "consumer_trendfollowing_call_sites": {
       "value": 430,
-      "how": "tools/audit_consumers.py at ee2279f5fb43",
+      "how": "tools/audit_consumers.py at 03db530316af",
       "live": false,
       "paper_phrase": null
     },
     "consumer_trendfollowing_symbols": {
       "value": 87,
-      "how": "tools/audit_consumers.py at ee2279f5fb43",
+      "how": "tools/audit_consumers.py at 03db530316af",
       "live": false,
       "paper_phrase": null
     },
