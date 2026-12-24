@@ -1312,8 +1312,8 @@ python -m examples.perfstats.yahoo_etf_signal_ic
 python -m examples.perfstats.yahoo_etf_signal_factsheet
 ```
 
-The second command writes the eleven-page validation PDF and a ZIP of the underlying
-CSV tables to the configured QIS output directory. To replay a saved snapshot or
+The second command writes the ten-page `etf_signal_validation.pdf` and the CSV archive
+`etf_signal_validation_tables.zip` to the configured QIS output directory. To replay a saved snapshot or
 choose an output directory, call the examples from Python:
 
 <!-- docs-test: skip -->
@@ -1367,66 +1367,9 @@ their own download. In this basket, adjustment increased low-beta IC at every ho
 Momentum had its largest residual IC at one month. The twelve-month mean uses only 15
 cross-sections.
 
-#### Beta reuse and rank attribution
+#### Rank attribution
 
-Pages 3 and 4 use the same 1-, 3-, 6- and 12-month holding windows as the headline table.
-
-**Does sharing a fitted beta change the low-beta IC?** At each formation close, fit two
-joint through-origin SPY/TLT regressions, one on alternate historical months (A) and one
-on the complementary months (B). With monthly span $s=36$, the monthly decay is
-$\lambda=(s-1)/(s+1)$. Each fold advances two months per observation and uses
-$\lambda^2$. Only returns available through formation enter a fit. Freeze the loadings
-over the forward window and use the realised SPY and TLT log returns over that window.
-
-For orientation A, the score is the negative SPY loading from A. The same-fit residual
-subtracts A’s SPY loading times the SPY return. The disjoint-fit residual substitutes
-B’s SPY loading. Both residuals also subtract the full-history TLT loading times the
-TLT return. Repeat with the A and B roles reversed. The joint-hedge control also
-switches the TLT coefficient between the same and opposite folds. All ICs are Spearman
-correlations on the common eligible ETFs. Average the two orientations **within each
-date**, requiring both complete pairs, then take the EWMA mean over valid dates.
-The reuse effect is same-fit minus disjoint-fit. Its pointwise 95% interval uses the
-dated paired differences, Bartlett HAC with up to three lags and `warmup_periods=12`.
-The two folds use disjoint historical observations and track the same economic exposures.
-They also use fewer observations per fit than the headline model.
-
-**What if the universe changes or another estimator fits the loadings?**
-`compute_cross_fit_ic` runs the same control on folds that the caller fits. The caller
-supplies the fold A and fold B scores, formation dates by assets, and for each hedge the
-fold A and fold B `ForwardReturnAdjustment`. qis builds the raw and hedged targets with
-`compute_forward_return_targets` and keeps one common sample per window: the eligible
-assets whose two fold scores, raw return and hedged returns under every hedge are finite.
-On that sample it pairs the Spearman ICs. For score fold A the same IC uses the return
-hedged with A and the disjoint IC the return hedged with B, and orientation B reverses
-the roles. Each window averages the two orientations and requires all four ICs. The
-summary is grouped by hedge with `disjoint` as the reference target, so the `same` row
-reports the reuse effect, same minus disjoint, with its paired pointwise HAC interval.
-An optional `eligible` panel restricts the sample. One call with `eligible` limited to a
-pool gives that pool's result. The function fits nothing, so qis cannot check the
-conditions that make the control valid. The caller guarantees that:
-
-- the two folds share no observation, with alternate calendar months through formation
-  as the reference design;
-- each fold's score uses only that fold's fit;
-- both folds use the same estimator and specification, so with an EWMA of monthly decay
-  $\lambda$ a fold that advances two months per observation uses $\lambda^2$;
-- each loading snapshot is keyed by its availability date, at or before formation;
-- an asset with too few fold observations has a missing loading in that fold;
-- the factor increments are in the units of the fits.
-
-`compute_beta_reuse_ic` fits both folds itself and then calls `compute_cross_fit_ic`
-with its `score_factor` and `joint` hedges.
-
-> **Pitfall.** `compute_beta_reuse_ic` requires finite returns on a complete native grid.
-> Its EWM fit is zero-seeded and shares one factor moment across assets. The factor moment
-> covers the whole history, but the cross moment of a late listing starts when it lists,
-> so its loading is biased toward zero for about one span. In a simulation with one
-> factor, span 36 and a listing with true loading 1.0 that enters after month 100 of 160,
-> the mean `EwmLinearModel` loading over 200 seeds was 0.28 after 6 own months, 0.48 after
-> 12, 0.73 after 24 and 0.85 after 36. These values track the EWMA weight on the listing's
-> own months. A per-asset fit with the same weights on those months averaged 0.99 to 1.00.
-> A negative-loading score would rank the recent listing as low beta. For a changing
-> universe, fit each asset on its own history and pass the folds to `compute_cross_fit_ic`.
+Page 3 uses the same 1-, 3-, 6- and 12-month holding windows as the headline table.
 
 **How much IC comes from persistent ranks?** For each signal and target, use the
 headline common-sample dates and their exact QIS summary weights $w_t$ (summing to one).
@@ -1456,19 +1399,11 @@ Both terms together recover the original IC on the changing universe. These hist
 components describe the realised IC. The within-ETF contribution is in IC units and
 does not measure the return of a timing strategy.
 
-Use `compute_beta_reuse_ic`, `compute_cross_fit_ic` and `decompose_rank_ic` from
-`qis.perfstats.signal_ic_attribution`. The first accepts aligned native asset/factor
-returns, decision dates, the score factor, horizons, a beta span and the IC weighting
-settings. It returns a `SignalICReport` and the directional pairs. The second accepts
-decision dates, native asset increments, the two fold score panels, the fold adjustments
-of each hedge, horizons, an optional eligibility panel and the IC weighting and inference
-settings, and returns the same two outputs. The third accepts
-two date-by-asset panels and the dated IC weights from that report or another
-`compute_signal_ic_summary` result. It returns each asset’s mean ranks and its persistent
-and within-asset contributions. For the ETF export, `beta_reuse_folds.csv`,
-`beta_reuse_dated.csv` and `beta_reuse_summary.csv` trace the test from each orientation
-to its interval. `rank_attribution.csv` and `rank_attribution_by_etf.csv` contain the
-two components for both low beta and momentum against both targets.
+Use `decompose_rank_ic` from `qis.perfstats.signal_ic_attribution`. Pass two date-by-asset
+panels and the dated IC weights from `compute_signal_ic_summary`. The function returns
+each asset’s mean ranks and its persistent and within-asset contributions.
+The ETF archive reports the two components by signal, target and horizon in
+`rank_attribution.csv` and the individual ETF contributions in `rank_attribution_by_etf.csv`.
 
 #### Synthetic low-beta and momentum report
 

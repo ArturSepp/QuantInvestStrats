@@ -46,7 +46,7 @@ def test_signal_writer_requires_a_defined_topic(tmp_path):
                 pdf.savefig(fig)
             with pytest.raises(ValueError, match="Unknown signal"):
                 pdf.savefig(fig, topic="absent")
-            pdf.savefig(fig, topic="beta-reuse")
+            pdf.savefig(fig, topic="rank-attribution")
             assert pdf.get_pagecount() == 1
     finally:
         plt.close(fig)
