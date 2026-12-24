@@ -224,6 +224,56 @@ def test_compute_factor_risk_contribution_preserves_distinct_factor_and_residual
         pd.testing.assert_frame_equal(result, expected, rtol=1.0e-12, atol=1.0e-15)
 
 
+@pytest.mark.parametrize('model_type', [LinearModel, qis.EwmLinearModel])
+@pytest.mark.parametrize(('dtype', 'residual_name', 'reverse'), [
+    ('float64', 'Idiosyncratic', False),
+    ('Float64', 'Specific', True),
+])
+def test_factor_risk_contribution_aligns_residual_shares_by_date(
+        model_type: type[LinearModel], dtype: str, residual_name: str, reverse: bool,
+        ) -> None:
+    """An intermittent unloaded factor can reorder rows without changing dated risk shares."""
+    dates = pd.DatetimeIndex(['2024-01-31', '2024-02-29', '2024-03-31'])
+    factors = ['Market', 'Rates']
+    weights = pd.DataFrame(1.0, index=dates, columns=['Fund'], dtype=dtype)
+    covars = {}
+    for date, diagonal in zip(dates, ([.25, .04, .01], [.01, .04], [.25, .16, .09])):
+        # A sparse first column can put January and March ahead of February in pandas.
+        labels = factors if date == dates[1] else ['Unused', *factors]
+        covars[date] = pd.DataFrame(np.diag(diagonal), index=labels, columns=labels)
+    model = model_type(
+        x=pd.DataFrame(0.0, index=dates, columns=factors, dtype=dtype),
+        y=weights * 0.0,
+        loadings={'Market': weights.copy(), 'Rates': weights * 0.5},
+        x_covars=dict(reversed(covars.items())) if reverse else covars,
+        residual_vars=pd.DataFrame([.01, .04, .09], index=dates, columns=['Fund'], dtype=dtype),
+    )
+    normalized, raw, systematic, variances = model.compute_factor_risk_contribution(
+        weights, idiosyncratic_var_name=residual_name,
+    )
+    # Market contributes its variance, Rates one quarter of its variance, and Unused zero.
+    # Check each date independently because normalization can hide a misplaced residual.
+    expected = pd.DataFrame(
+        [[0.0, 16 / 21, 1 / 21, 4 / 21], [np.nan, 1 / 6, 1 / 6, 2 / 3],
+         [0.0, 64 / 109, 9 / 109, 36 / 109]],
+        index=dates, columns=['Unused', *factors, residual_name],
+    )
+    expected_systematic = pd.DataFrame(
+        [[0.0, 16 / 17, 1 / 17], [np.nan, 0.5, 0.5], [0.0, 64 / 73, 9 / 73]],
+        index=dates, columns=['Unused', *factors],
+    )
+    expected_variances = pd.DataFrame(
+        [[.0425, .01], [.02, .04], [.1825, .09]],
+        index=dates, columns=['Systematic', residual_name],
+    )
+    for actual, reference in zip(
+            (raw, normalized, systematic, variances),
+            (expected, expected, expected_systematic, expected_variances)):
+        pd.testing.assert_frame_equal(actual.sort_index(), reference, rtol=1e-12, atol=1e-15)
+    pd.testing.assert_index_equal(raw.index, systematic.index)
+    pd.testing.assert_index_equal(normalized.index, systematic.index)
+
+
 def test_factor_risk_contribution_reads_residual_variances_as_of() -> None:
     """Residual variances follow the same as-of rule as weights and loadings."""
     model = _risk_contribution_model(residual_dates=pd.DatetimeIndex(['2024-01-31']))
