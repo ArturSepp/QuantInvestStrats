@@ -9,6 +9,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Reject missing nullable scores or outcomes on selected dates in the default fixed-basket
+  mode of `decompose_rank_ic`.
 - Keep residual risk shares aligned with their dates in `LinearModel.compute_factor_risk_contribution`
   when the set of covariance factors changes across dates.
 

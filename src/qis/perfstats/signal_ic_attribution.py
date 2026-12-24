@@ -291,7 +291,8 @@ def decompose_rank_ic(scores: pd.DataFrame, outcomes: pd.DataFrame,
     aligned = [p.reindex(index=w.index, columns=result.index) for p in (scores, outcomes)]
     matched = np.isfinite(aligned[0]) & np.isfinite(aligned[1])
     mass = matched.mul(w, axis=0).sum()
-    if not varying_membership and not matched.all().all():
+    # Nullable comparisons can leave pd.NA, which all() skips by default.
+    if not varying_membership and not matched.fillna(False).all().all():
         raise ValueError('rank attribution requires a complete fixed basket on selected dates')
     units = []
     for panel, name in zip(aligned, ['mean_score_rank', 'mean_outcome_rank']):
