@@ -418,9 +418,10 @@ class LinearModel:
         portfolio_var = pd.concat([portfolio_factor_vars, idio_vars], axis=1, sort=True)
         idio_vars_contrib = pd.Series(idio_vars_contrib)
         # Assignment could replace a factor share, and normalization would hide the lost component.
+        # A changing factor set can reorder dates, so insert residual shares by label.
         factor_risk_contrib_idio.insert(
             len(factor_risk_contrib_idio.columns), idiosyncratic_var_name,
-            idio_vars_contrib.to_numpy())
+            idio_vars_contrib)
         # Normalize all risk contributions to sum to 1.0 across factors for each date;
         # an undefined date stays NaN rather than becoming a zero share
         factor_rcs_ratios = factor_risk_contrib_idio.divide(
