@@ -7,6 +7,12 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Removed
+
+- Removed `compute_beta_reuse_ic` and `compute_cross_fit_ic` from
+  `qis.perfstats.signal_ic_attribution` without a replacement. The ETF signal factsheet
+  no longer includes the beta reuse page or its three CSV tables.
+
 ### Fixed
 
 - Keep residual risk shares aligned with their dates in `LinearModel.compute_factor_risk_contribution`

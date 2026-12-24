@@ -140,15 +140,6 @@ raw, strategic-benchmark and multifactor columns.
   12-effective-date guard withholds an interval during warm-up or when variance cannot be
   estimated. Where indicated in the legend, a star means the pointwise interval excludes zero.
 
-## Beta reuse
-
-When a fitted market beta determines both a low-beta score and the hedge subtracted from the
-forward return, estimation error can enter twice. Split the historical estimation dates into
-disjoint folds. Hold one fold's score fixed, compare hedging with its own fit and the other
-fold's fit, then swap folds. Average the two comparisons for the window. The “same − disjoint”
-column is the mean paired IC difference with a pointwise HAC interval. The single-factor
-switch changes only the indicated hedge loading. The joint switch changes both.
-
 ## Rank attribution
 
 Standardise score ranks and return ranks within each date. Split their average cross-product

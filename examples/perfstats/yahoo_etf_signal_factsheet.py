@@ -19,12 +19,12 @@ from examples.perfstats.signal_validation_reports import (
     SIGNALS, native_score_reports, sensitivity_report, stability_report,
 )
 from examples.perfstats.yahoo_etf_signal_ic import (
-    ASSETS, BENCHMARKS, FIRST_DECISION, HORIZONS, LAST_MONTH, dated_ics, formation_panel,
+    ASSETS, FIRST_DECISION, HORIZONS, LAST_MONTH, dated_ics, formation_panel,
     load_prices, matched_membership,
 )
 from qis.local_path import get_output_path
 from qis.perfstats.signal_ic import compute_signal_ic_summary
-from qis.perfstats.signal_ic_attribution import compute_beta_reuse_ic, decompose_rank_ic
+from qis.perfstats.signal_ic_attribution import decompose_rank_ic
 from qis.plots.derived.signal_ic_plot import SignalICMetric, plot_signal_ic_by_horizon
 
 
@@ -166,37 +166,6 @@ def diagnostic_table(ax, frame, bbox):
             cell.set_text_props(color='white', weight='bold')
 
 
-def reuse_page(report, ewma_span):
-    """Show the paired effect of sharing the fitted beta with the forward hedge."""
-    fig, ax = plt.subplots(figsize=(15, 9))
-    ax.axis('off')
-    fig.subplots_adjust(left=.065, right=.935, top=.94, bottom=.06)
-    ax.text(0, .96, 'Does reusing the score beta inflate low-beta IC?',
-            fontsize=23, weight='bold', color='#183952', transform=ax.transAxes)
-    ax.text(0, .89, f'Joint SPY/TLT fits on alternate historical months  |  '
-            f'EWMA span {ewma_span:g} months for betas and {ewma_span:g} valid dates for IC',
-            fontsize=13, transform=ax.transAxes)
-    for leg, label, top in [('score_factor', 'Switch only the SPY hedge beta', .78),
-                            ('joint', 'Switch both SPY and TLT hedge betas', .41)]:
-        data = report.summary.query('hedge == @leg').set_index(['horizon', 'target'])
-        values = []
-        for h in HORIZONS:
-            same, disjoint = data.loc[(h, 'same')], data.loc[(h, 'disjoint')]
-            bounds = (f'[{same.difference_lower:+.3f}, {same.difference_upper:+.3f}]'
-                      if pd.notna(same.difference_lower) else 'Unavailable')
-            values.append([h, same.n_paired_valid, f'{same.mean_ic:+.3f}',
-                           f'{disjoint.mean_ic:+.3f}', f'{same.mean_ic_minus_reference:+.3f}',
-                           bounds])
-        ax.text(0, top, label, transform=ax.transAxes, fontsize=15, weight='bold')
-        headings = ['Months', 'Paired dates', 'Same-fit IC', 'Disjoint-fit IC',
-                    'Same − disjoint', '95% HAC interval']
-        diagnostic_table(ax, pd.DataFrame(values, columns=headings), [0, top-.29, 1, .25])
-    ax.text(0, .018, 'Hold each fold’s score fixed, switch the hedge fit, then reverse the '
-            'folds. Each holding window contributes one averaged pair.', transform=ax.transAxes,
-            fontsize=12)
-    return signal_page(fig, 'beta-reuse')
-
-
 def attribution_page(summary, ewma_span):
     """Show persistent and within-ETF components of both raw and residual mean rank IC."""
     fig, ax = plt.subplots(figsize=(15, 9))
@@ -245,11 +214,6 @@ def export_factsheet(daily, output_dir, *, ewma_span=36, rolling_span=36, warmup
     decisions = log_prices.loc[FIRST_DECISION:].index
     scores = {s: formations[s].unstack().reindex(index=decisions, columns=ASSETS) for s in SIGNALS}
     native, tables = native_score_reports({'ME': monthly}, scores, GROUPS, HORIZONS)
-    increments = log_prices.diff().iloc[1:]
-    reuse, folds = compute_beta_reuse_ic(
-        increments[ASSETS], increments[BENCHMARKS], decisions, score_factor='SPY',
-        horizons=HORIZONS, beta_ewma_span=ewma_span, ewma_span=ewma_span,
-        warmup_periods=warmup_periods)
     attribution, per_etf = rank_attribution_tables(panel, ewma)
     pages = [
         (overview(common, ewma_span), 'Yahoo Finance adjusted closes, December 2007 to December '
@@ -257,10 +221,6 @@ def export_factsheet(daily, output_dir, *, ewma_span=36, rolling_span=36, warmup
         (horizon_page(common, ewma_span, warmup_periods),
          'Paired change is residual rank IC minus raw rank IC on the same ETFs at each date. '
          'Intervals use Bartlett HAC with up to three lags.'),
-        (reuse_page(reuse, ewma_span),
-         'The SPY-only switch holds TLT at its full-history formation estimate. Pointwise 95% '
-         'intervals use paired differences, Bartlett HAC (up to three lags) and the '
-         'report warmup.'),
         (attribution_page(attribution, ewma_span),
          'Total IC = persistent + within ETF before rounding. Each asset’s average rank is '
          'estimated over the reported sample. These components are descriptive.'),
@@ -303,9 +263,7 @@ def export_factsheet(daily, output_dir, *, ewma_span=36, rolling_span=36, warmup
     tables.update(forward_targets_and_scores=panel, matched_windows=members.reset_index(),
                   matched_summary=summary, dated_full=full.dated, dated_rolling=rolling.dated,
                   dated_ewma=ewma.dated, lookback_summary=lookbacks,
-                  beta_reuse_summary=reuse.summary, beta_reuse_dated=reuse.dated,
-                  beta_reuse_folds=folds, rank_attribution=attribution,
-                  rank_attribution_by_etf=per_etf,
+                  rank_attribution=attribution, rank_attribution_by_etf=per_etf,
                   etf_groups=GROUPS.rename_axis('asset').rename('group').reset_index())
     out = Path(get_output_path(output_dir))
     out.mkdir(parents=True, exist_ok=True)
@@ -321,8 +279,7 @@ def export_factsheet(daily, output_dir, *, ewma_span=36, rolling_span=36, warmup
                     layout.set(rect=(.035, .02, .93, .95))
                 fig.text(.04, -.043, note, fontsize=9, color='#334854')
                 topic = fig.get_url().partition('#')[2]
-                method_url = (f'{ONLINE_GUIDE}#{topic}'
-                              if topic in ('beta-reuse', 'rank-attribution') else DOCS)
+                method_url = f'{ONLINE_GUIDE}#{topic}' if topic == 'rank-attribution' else DOCS
                 fig.text(.04, -.071, 'QIS signal diagnostics', fontsize=9,
                          color='#305375', url=method_url)
                 fig.text(.96, -.071, f'{number} / {len(pages)}', ha='right', fontsize=9)
