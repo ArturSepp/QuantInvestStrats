@@ -185,9 +185,11 @@ class MultiPortfolioData:
         group_data: Optional[pd.Series] = None,
         lookthrough_matrix: Optional[pd.DataFrame] = None,
     ) -> pd.DataFrame:
-        """Grouped report using Series labels and optional static look-through fractions.
+        """Return group NAVs with an optional benchmark as the last column.
 
         Args:
+            benchmark: Name of the benchmark to append. None returns only the group NAVs.
+            time_period: Inclusive date window for both group NAVs and benchmark prices.
             lookthrough_matrix: Optional static instrument-by-sleeve fractions. Supplied rows
                 are finite, nonnegative and sum to one; omitted rows use group_data.
                 None preserves categorical reporting. This is an accounting split.
@@ -203,8 +205,7 @@ class MultiPortfolioData:
             group_data=group_data,
         )
         if benchmark is not None:
-            benchmark_price = self.get_benchmark_price(benchmark=self.benchmark_prices.columns[0],
-                                                       time_period=time_period)
+            benchmark_price = self.get_benchmark_price(benchmark=benchmark, time_period=time_period)
             prices = pd.concat([prices, benchmark_price], axis=1, sort=True)
         return prices
 
