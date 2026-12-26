@@ -121,7 +121,7 @@ test = [
 ]
 lint = [
     "interrogate==1.7.0",
-    "ruff==0.17.7",
+    "ruff==0.17.8",
 ]
 audit = [
     "pip-audit==2.10.1",
