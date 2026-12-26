@@ -15,6 +15,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Use the requested benchmark in `MultiPortfolioData.get_group_navs` and grouped regime plots
+  when the benchmark panel contains multiple series.
 - Preserve caller column labels in `plot_prices_2ax` so repeated plots and subsequent
   portfolio calculations can reuse the original instrument names.
 - Reject missing nullable scores or outcomes on selected dates in the default fixed-basket
