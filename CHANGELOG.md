@@ -15,6 +15,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Preserve caller column labels in `plot_prices_2ax` so repeated plots and subsequent
+  portfolio calculations can reuse the original instrument names.
 - Reject missing nullable scores or outcomes on selected dates in the default fixed-basket
   mode of `decompose_rank_ic`.
 - Keep residual risk shares aligned with their dates in `LinearModel.compute_factor_risk_contribution`

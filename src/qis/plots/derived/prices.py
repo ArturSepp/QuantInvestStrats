@@ -363,14 +363,30 @@ def plot_prices_2ax(prices_ax1: Union[pd.DataFrame, pd.Series],
                     ax: plt.Subplot = None,
                     **kwargs
                     ) -> plt.Figure:
+    """Plot two groups of prices with separate vertical axes and a shared legend.
+
+    The left and right suffixes are display labels. Both inputs retain their original names.
+
+    Args:
+        prices_ax1: Prices or NAVs for the left axis, indexed by date.
+        prices_ax2: Prices or NAVs for the right axis, indexed by date.
+        perf_stats_labels: Performance statistics to show for each series.
+        perf_params: Frequency, annualisation and rate conventions for the statistics.
+        is_logs: Whether to use a logarithmic scale on each axis, left then right.
+        start_to_one: Rebase each left series to one at its first valid observation.
+        ax: Existing left axis, or None to create a new figure.
+
+    Returns:
+        The new figure, or None when an axis was supplied.
+    """
 
     if isinstance(prices_ax1, pd.Series):
         prices_ax1 = prices_ax1.to_frame()
     if isinstance(prices_ax2, pd.Series):
         prices_ax2 = prices_ax2.to_frame()
 
-    prices_ax1.columns = [f"{x} (left)" for x in prices_ax1.columns]
-    prices_ax2.columns = [f"{x} (right)" for x in prices_ax2.columns]
+    prices_ax1 = prices_ax1.set_axis([f"{x} (left)" for x in prices_ax1.columns], axis=1)
+    prices_ax2 = prices_ax2.set_axis([f"{x} (right)" for x in prices_ax2.columns], axis=1)
     legend_labels1 = get_performance_labels_for_stats(prices=prices_ax1,
                                                       perf_stats_labels=perf_stats_labels,
                                                       perf_params=perf_params,
