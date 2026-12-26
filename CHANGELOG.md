@@ -21,6 +21,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   mode of `decompose_rank_ic`.
 - Keep residual risk shares aligned with their dates in `LinearModel.compute_factor_risk_contribution`
   when the set of covariance factors changes across dates.
+- Preserve input column labels in `plot_time_series_2ax` and keep left and right legend
+  suffixes separate when both axes use the same DataFrame.
 
 ## [6.5.0] - 2026-12-23
 

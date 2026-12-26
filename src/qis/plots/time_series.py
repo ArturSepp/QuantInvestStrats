@@ -360,8 +360,8 @@ def plot_time_series_2ax(df1: Union[pd.Series, pd.DataFrame],
 
     if legend_loc is not None:
         if legend_labels is None:
-            df1.columns = [f"{x} (left)" for x in df1.columns]
-            df2.columns = [f"{x} (right)" for x in df2.columns]
+            df1 = df1.set_axis([f"{x} (left)" for x in df1.columns], axis=1)
+            df2 = df2.set_axis([f"{x} (right)" for x in df2.columns], axis=1)
             legend_labels1 = put.get_legend_lines(data=df1,
                                                   legend_stats=legend_stats,
                                                   var_format=var_format)
