@@ -145,6 +145,7 @@ dmypy.json
 
 # Maintainer-only project records
 /agents/
+/papers/
 
 # Bloomberg fetch cache
 data_cache.parquet
