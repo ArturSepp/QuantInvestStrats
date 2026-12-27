@@ -68,10 +68,14 @@ def compute_benchmark_drawdown_events(
     for point in ('peak', 'trough', 'recovery', 'end'):
         events[point] = pd.array(events[point], dtype=benchmark.index.dtype)
     for label, nav in [('benchmark', benchmark), ('strategy', strategy_nav)]:
+        if nav.dtype.kind == 'u':
+            # Preserve exact ticks through missing-date lookups and allow negative differences.
+            nav = nav.astype(object)
         opening = events['peak'].map(nav)
         for point in ('trough', 'recovery'):
             closing = events[point].map(nav)
-            events[f'{label}_{point}_return'] = (closing - opening).div(opening).astype(float)
+            returns = (closing - opening).div(opening)
+            events[f'{label}_{point}_return'] = returns.to_numpy(dtype=float, na_value=np.nan)
     loss = -events['benchmark_trough_return']
     at_cutoff = np.isclose(loss, min_depth, atol=0, rtol=8 * np.finfo(float).eps)
     qualifies = loss.gt(min_depth) & ~at_cutoff
