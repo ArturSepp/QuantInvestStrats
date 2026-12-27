@@ -766,7 +766,7 @@ def _covariance_decay(span, ewm_lambda):
 
 @_njit_cached
 def _adjusted_covariance(a: np.ndarray, decay: float, hide_gaps: bool,
-                         last_only: bool) -> np.ndarray:
+                         last_only: bool, weights: Optional[np.ndarray] = None) -> np.ndarray:
     """Update column means and the Gram matrix of zero-padded centred observations.
 
     Store pairwise sums about the current column means for numerical stability.
@@ -774,7 +774,9 @@ def _adjusted_covariance(a: np.ndarray, decay: float, hide_gaps: bool,
     the joint sum of i, and translate both factors in the product sum.
     """
     t, n = a.shape
-    out = np.full((1 if last_only else t, n, n), np.nan)
+    # A portfolio only needs one quadratic form per date. Contract on the fly.
+    width = n if weights is None else 1
+    out = np.full((1 if last_only else t, width, width), np.nan)
     weight = np.zeros(n)
     squared = np.zeros(n)
     count = np.zeros(n, dtype=np.int64)
@@ -809,6 +811,7 @@ def _adjusted_covariance(a: np.ndarray, decay: float, hide_gaps: bool,
                     scale[i] = 1.0 / np.sqrt(divisor)
 
         row = 0 if last_only else k
+        variance = 0.
         for i in range(n):
             for j in range(i + 1):
                 both = np.isfinite(a[k, i]) and np.isfinite(a[k, j])
@@ -822,8 +825,14 @@ def _adjusted_covariance(a: np.ndarray, decay: float, hide_gaps: bool,
                 joint[i, j] = decay * w + both
                 if not last_only or k == t - 1:
                     value = gram[i, j] * scale[i] * scale[j]
-                    out[row, i, j] = value
-                    out[row, j, i] = value
+                    if weights is None:
+                        out[row, i, j] = value
+                        out[row, j, i] = value
+                    elif weights[k, i] != 0. and weights[k, j] != 0.:
+                        factor = 1. if i == j else 2.
+                        variance += factor * weights[k, i] * weights[k, j] * value
+        if weights is not None:
+            out[row, 0, 0] = max(variance, 0.)
     return out
 
 
@@ -1453,6 +1462,69 @@ def _wrap_like(values: np.ndarray,
     return values
 
 
+def _adjusted_moments(x: np.ndarray, decay, policy: NanBackfill,
+                      y: Optional[np.ndarray] = None) -> np.ndarray:
+    """One diagonal or one matched cross moment per column, in linear space."""
+    _, selected = _kernel_args(a=x, init_value=0., ewm_lambda=decay)
+    a = x[:, None] if x.ndim == 1 else x
+    b = None if y is None else (y[:, None] if y.ndim == 1 else y)
+    result = np.full(a.shape, np.nan)
+    hide = policy == NanBackfill.NAN_FILL
+    for j, lam in enumerate(np.broadcast_to(selected, (a.shape[1],))):
+        if lam == 0.:  # span one has no residual degrees of freedom
+            continue
+        block = a[:, j:j + 1] if b is None else np.column_stack((a[:, j], b[:, j]))
+        result[:, j] = _adjusted_covariance(block, lam, hide, False)[:, 0, -1]
+    return result[:, 0] if x.ndim == 1 else result
+
+
+@_njit_cached
+def _forecast_residual_variance(x: np.ndarray, y: np.ndarray, beta: np.ndarray,
+                                decay: np.ndarray, hide_gaps: bool) -> np.ndarray:
+    """Calendar-aged residual risk with today's supplied slope and fitted intercept.
+
+    In the centred design the columns 1 and x - mx are orthogonal. Their hat
+    contributions are Q/W and sum(w² (x - mx)²) / sum(w (x - mx)²).
+    Maintain a second centred factor sum under w² to avoid raw-square cancellation.
+    """
+    result = np.full(y.shape, np.nan)
+    for j in range(y.shape[1]):
+        lam = decay[j]
+        w = q = mx = my = mx2 = xx = yy = xy = xx2 = 0.
+        count = 0
+        for t in range(y.shape[0]):
+            w *= lam
+            q *= lam * lam
+            xx *= lam
+            xy *= lam
+            yy *= lam
+            xx2 *= lam * lam
+            if np.isfinite(x[t, j]) and np.isfinite(y[t, j]):
+                count += 1
+                dx, dy = x[t, j] - mx, y[t, j] - my
+                dx2 = x[t, j] - mx2
+                share = w / (w + 1.)
+                xx += share * dx * dx
+                yy += share * dy * dy
+                xy += share * dx * dy
+                xx2 += q / (q + 1.) * dx2 * dx2
+                w += 1.
+                q += 1.
+                mx += dx / w
+                my += dy / w
+                mx2 += dx2 / q
+            elif hide_gaps:
+                continue
+            slope = beta[t, j]
+            if count <= 2 or xx <= 0. or w <= 0. or not np.isfinite(slope):
+                continue
+            h = q / w + (xx2 + q * (mx2 - mx) ** 2) / xx
+            if w > h:
+                rss = yy - 2. * slope * xy + slope * slope * xx
+                result[t, j] = max(rss, 0.) / (w - h)
+    return result
+
+
 def compute_ewm_vol(data: Union[pd.DataFrame, pd.Series, np.ndarray],
                     span: Optional[Union[float, np.ndarray]] = None,
                     ewm_lambda: Union[float, np.ndarray] = 0.94,
@@ -1470,7 +1542,13 @@ def compute_ewm_vol(data: Union[pd.DataFrame, pd.Series, np.ndarray],
     """
     exponentially weighted volatility, or variance when ``apply_sqrt`` is False.
 
-    Runs the EWM recursion on squared observations: ``v_t = (1 - lambda) x_t^2 + lambda
+    EWMA centres each column on its current weighted mean, using all finite observations
+    through the date. With sums W of weights and Q of squared weights the divisor is
+    W - Q/W. Gaps age the weights, and NAN_FILL also masks the estimate at the gap.
+    Two observations are required. Span one has no estimate. Both ``init_type`` and
+    ``init_value`` have no effect in this mode.
+
+    Other modes run the EWM recursion on squared observations: ``v_t = (1 - lambda) x_t^2 + lambda
     v_{t-1}``, seeded before each column's first finite observation, which then updates the
     seed; with the default ``X0`` seed the first variance is the first squared observation.
     Whether the result is a volatility per period or per annum depends on ``annualize``, and the
@@ -1485,10 +1563,8 @@ def compute_ewm_vol(data: Union[pd.DataFrame, pd.Series, np.ndarray],
         init_type: how the recursion is seeded when ``init_value`` is None, on the scale of the
             squares: ``X0`` the first squared observation, ``ZERO`` zero, ``MEAN`` the
             full-sample mean square and ``VAR`` the full-sample variance of the observations
-            (both look-ahead). It also seeds an EWMA mean adjustment, with ``VAR`` read as
-            ``MEAN`` there
-        init_value: explicit seed for the variance recursion, the state before the first
-            observation
+            (both look-ahead). Ignored for EWMA.
+        init_value: explicit seed before the first observation. Ignored for EWMA.
         apply_sqrt: return volatility rather than variance
         annualize: scale to annual terms
         annualization_factor: periods per year; inferred from the index for pandas input,
@@ -1511,18 +1587,21 @@ def compute_ewm_vol(data: Union[pd.DataFrame, pd.Series, np.ndarray],
     a = npo.to_finite_np(data=data, fill_value=np.nan)
     ewm_lambda = _to_decay(span=span, ewm_lambda=ewm_lambda)
 
-    if mean_adj_type != MeanAdjType.NONE:
-        a = compute_rolling_mean_adj(data=a,
-                                     mean_adj_type=mean_adj_type,
-                                     ewm_lambda=ewm_lambda,
-                                     init_type=_mean_init_type(init_type),
-                                     nan_backfill=nan_backfill)
+    if mean_adj_type == MeanAdjType.EWMA:
+        ewm = _adjusted_moments(a, ewm_lambda, nan_backfill)
+    else:
+        if mean_adj_type != MeanAdjType.NONE:
+            a = compute_rolling_mean_adj(data=a,
+                                         mean_adj_type=mean_adj_type,
+                                         ewm_lambda=ewm_lambda,
+                                         init_type=_mean_init_type(init_type),
+                                         nan_backfill=nan_backfill)
 
-    # the variance recursion runs on squared observations and is seeded on that scale
-    if init_value is None:
-        init_value = _second_moment_init(x=a, y=a, init_type=init_type)
-    ewm = _run_ewm(a=np.square(a), init_value=init_value, ewm_lambda=ewm_lambda,
-                   nan_backfill=nan_backfill)
+        # the variance recursion runs on squared observations and is seeded on that scale
+        if init_value is None:
+            init_value = _second_moment_init(x=a, y=a, init_type=init_type)
+        ewm = _run_ewm(a=np.square(a), init_value=init_value, ewm_lambda=ewm_lambda,
+                       nan_backfill=nan_backfill)
 
     # apply quantile
     if vol_floor_quantile is not None:
@@ -1637,6 +1716,10 @@ def compute_ewm_newey_west_vol(data: Union[pd.DataFrame, pd.Series, np.ndarray],
     observations with the Bartlett kernel, which is positive semidefinite, so the corrected
     variance is never negative.
 
+    For EWMA mean adjustment, the reported variance is the adjusted marginal
+    variance times the original Bartlett-to-ordinary variance ratio on the
+    contemporaneously centred series. An undefined ratio leaves the result missing.
+
     Args:
         data: observations in rows
         num_lags: Bartlett lag count ``L``; 0 returns the EWM variance itself
@@ -1666,6 +1749,7 @@ def compute_ewm_newey_west_vol(data: Union[pd.DataFrame, pd.Series, np.ndarray],
     a = npo.to_finite_np(data=data, fill_value=np.nan)
     ewm_lambda = _to_decay(span=span, ewm_lambda=ewm_lambda)
 
+    original = a
     if mean_adj_type != MeanAdjType.NONE:
         a = compute_rolling_mean_adj(data=a,
                                      mean_adj_type=mean_adj_type,
@@ -1690,6 +1774,9 @@ def compute_ewm_newey_west_vol(data: Union[pd.DataFrame, pd.Series, np.ndarray],
     # NumPy 2.x: explicit out= so masked positions (ewm0<=0 or nan) are deterministic nan.
     nw_ratio = np.divide(ewm_nw, ewm0, out=np.full_like(ewm_nw, np.nan, dtype=float),
                          where=np.greater(np.nan_to_num(ewm0, nan=0.0), 0.0))
+
+    if mean_adj_type == MeanAdjType.EWMA:
+        ewm_nw = nw_ratio * _adjusted_moments(original, ewm_lambda, nan_backfill)
 
     if warmup_period is not None:   # set to nan first nonnan in warmup_period
         ewm_nw = npo.set_nans_for_warmup_period(a=ewm_nw, warmup_period=warmup_period)
@@ -1836,6 +1923,10 @@ def compute_ewm_cross_xy(x_data: Union[pd.DataFrame, pd.Series, np.ndarray],
     a ratio is NaN where its denominator is not strictly positive, a test that does not depend
     on the units of the data.
 
+    For COVAR with EWMA mean adjustment, each aligned pair uses its own observed
+    weights and the two current means. The seeds do not apply. BETA and CORR
+    retain the ratio of the original moments on contemporaneous deviations.
+
     Supported inputs:
         1. x and y DataFrames of the same shape: columns are paired by position and the output
            is labelled like y
@@ -1874,7 +1965,8 @@ def compute_ewm_cross_xy(x_data: Union[pd.DataFrame, pd.Series, np.ndarray],
     """
 
     # 1 - adjust by mean
-    if mean_adj_type != MeanAdjType.NONE:
+    adjusted = cross_xy_type == CrossXyType.COVAR and mean_adj_type == MeanAdjType.EWMA
+    if not adjusted and mean_adj_type != MeanAdjType.NONE:
 
         x_data = compute_rolling_mean_adj(data=x_data,
                                           mean_adj_type=mean_adj_type,
@@ -1926,10 +2018,13 @@ def compute_ewm_cross_xy(x_data: Union[pd.DataFrame, pd.Series, np.ndarray],
                         f"DataFrame or a Series, or two ndarrays of the same shape")
 
     ewm_lambda = _to_decay(span=span, ewm_lambda=ewm_lambda)
-    xy_covar = _run_ewm(a=np.multiply(x, y),
-                        init_value=_second_moment_init(x=x, y=y, init_type=init_type),
-                        ewm_lambda=ewm_lambda,
-                        nan_backfill=nan_backfill)
+    if adjusted:
+        xy_covar = _adjusted_moments(x, ewm_lambda, nan_backfill, y)
+    else:
+        xy_covar = _run_ewm(a=np.multiply(x, y),
+                            init_value=_second_moment_init(x=x, y=y, init_type=init_type),
+                            ewm_lambda=ewm_lambda,
+                            nan_backfill=nan_backfill)
 
     if cross_xy_type == CrossXyType.COVAR:
         cross_xy = xy_covar
@@ -1995,7 +2090,12 @@ def compute_ewm_beta_alpha_forecast(x_data: Union[pd.DataFrame, pd.Series],
     ``y_t - beta_t x_t``; both are dated ``t`` and use the observation at ``t``. The prediction
     is the forecast of ``y_t`` from information up to ``t-1`` and the factor return at ``t``,
     ``beta_{t-1} x_t + alpha_{t-1}``, and is NaN on the first row. The residual variance and the
-    R-squared are in-sample diagnostics of the fitted residual ``y_t - beta_t x_t - alpha_t``.
+    R-squared are in-sample diagnostics. With EWMA adjustment the reported factor
+    variance uses the current weighted mean. Residual risk uses jointly observed raw
+    data, the reporting-date slope and a weighted residual intercept. Its divisor is
+    W minus the weighted hat trace for both coefficients. It is missing without a
+    full-rank design and positive residual degrees of freedom. The fit, lagged
+    predictions and R-squared still use the original contemporaneous deviations.
 
     With the default ``InitType.X0`` every recursion is seeded with its first observation, so
     every output is point in time. ``InitType.MEAN`` and ``InitType.VAR`` seed with full-sample
@@ -2034,6 +2134,7 @@ def compute_ewm_beta_alpha_forecast(x_data: Union[pd.DataFrame, pd.Series],
         y_data = y_data.reindex(index=x_data.index, method='ffill')
 
     # 1 - adjust by mean
+    original_x, original_y = x_data, y_data
     if mean_adj_type != MeanAdjType.NONE:
         x_data = compute_rolling_mean_adj(data=x_data,
                                           mean_adj_type=mean_adj_type,
@@ -2177,6 +2278,18 @@ def compute_ewm_beta_alpha_forecast(x_data: Union[pd.DataFrame, pd.Series],
     ewm_r2 = np.clip(ewm_r2_np, a_min=0.0, a_max=1.0)
     ewm_r2 = pd.DataFrame(data=ewm_r2, index=y_data.index, columns=y_data.columns)
 
+    if mean_adj_type == MeanAdjType.EWMA:
+        raw_y = npo.to_finite_np(data=original_y, fill_value=np.nan)
+        raw_x = npo.to_finite_np(data=original_x, fill_value=np.nan)
+        if raw_x.ndim == 1:
+            raw_x = np.broadcast_to(raw_x[:, None], raw_y.shape)
+        marginal = _adjusted_moments(raw_x, ewm_lambda, nan_backfill)
+        residual = _forecast_residual_variance(
+            raw_x, raw_y, beta_xy.to_numpy(), np.broadcast_to(ewm_lambda, raw_y.shape[1]),
+            nan_backfill == NanBackfill.NAN_FILL,
+        )
+        x_var = _wrap_like(an * marginal, y_data)
+        resid_var = _wrap_like(an * residual, y_data)
     return beta_xy, alpha, y_prediction, x_var, resid_var, ewm_r2
 
 

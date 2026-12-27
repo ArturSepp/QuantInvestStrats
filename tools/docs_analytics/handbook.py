@@ -734,9 +734,20 @@ def fx_hedging_results(params: dict) -> dict:
         optimal, carry, beta = qis.compute_fx_optimal_hedge(
             **arguments, span=cfg['span'], risk_aversion_lambda=cfg['risk_aversion'],
             min_max_hedge=(0.0, 1.0))
-        vol, loading = qis.compute_fx_vol_beta(
+        reported, loading = qis.compute_fx_vol_beta(
             asset_price_local_ccy=prices[asset], local_to_reference_fx_rate=cross,
             freq='ME', span=cfg['span'])
+        _, fx_return = qis.compute_local_and_fx_return(
+            prices[asset], cross, freq='ME', is_log_returns=True)
+        reference_vol = fx_return.ewm(span=cfg['span']).std() * np.sqrt(12)
+        np.testing.assert_allclose(reported, reference_vol, atol=1e-12, rtol=0)
+        # Reconstruct the hedge decision scale independently of the reported volatility.
+        mean = fx_return.ewm(span=cfg['span'], adjust=False, ignore_na=True).mean()
+        squared = (fx_return - mean) ** 2
+        seeded = pd.Series(np.r_[0.08**2 / 12, squared.to_numpy()])
+        variance = seeded.ewm(span=cfg['span'], adjust=False, ignore_na=True).mean()
+        vol = pd.Series(np.sqrt(12 * variance.to_numpy()[1:]), index=fx_return.index)
+        vol = vol.where(fx_return.notna().cummax())
         aligned = pd.concat([vol.rename('vol'), loading.rename('beta'),
                              forward.rename('forward')], axis=1, sort=True).ffill().asfreq('ME')
         maturity = pd.date_range(aligned.index[0], periods=len(aligned) + 1, freq='ME')

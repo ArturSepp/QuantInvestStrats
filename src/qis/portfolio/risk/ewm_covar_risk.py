@@ -32,7 +32,10 @@ import qis.utils.np_ops as npo
 import qis.utils.df_groups as dfg
 import qis.utils.df_agg as dfa
 import qis.perfstats.returns as ret
-from qis.models.linear.ewm import MeanAdjType, InitType, NanBackfill, compute_rolling_mean_adj
+from qis.models.linear.ewm import (
+    MeanAdjType, InitType, NanBackfill, compute_rolling_mean_adj, compute_ewm_vol,
+    _adjusted_covariance, _covariance_decay,
+)
 from qis.utils.annualisation import infer_annualisation_factor_from_df
 
 
@@ -119,7 +122,11 @@ def compute_portfolio_vol(returns: pd.DataFrame,
                           ) -> pd.Series:
     """Computes portfolio volatility from a point-in-time EWM covariance of the returns.
 
-    On each date t of the common index of ``returns`` and ``weights`` the covariance
+    With EWMA adjustment each date uses current-mean covariance on the original
+    return grid. A held asset without a variance makes the result missing. Assets
+    with zero weight do not enter the contraction. The seed has no effect.
+
+    In the default mode each common date t has covariance
     Σ_t = (1 - λ) r_t r_t' + λ Σ_{t-1} is updated with that date's returns, starting from a
     zero matrix before the first date, and contracted with the weights ``weight_lag`` rows
     earlier: σ²_t = w_{t-k}' Σ_t w_{t-k}. With the default k = 1 the weights held over
@@ -130,8 +137,8 @@ def compute_portfolio_vol(returns: pd.DataFrame,
     (its weight at the n-th date is λ^n) rather than information from the end of the sample.
 
     Args:
-        returns: Asset returns DataFrame. Missing returns are set to zero, so a gap decays the
-            covariance by λ per period.
+        returns: Asset returns DataFrame. Gaps age the weights in EWMA mode and
+            are filled with zero in the raw recursion.
         weights: Portfolio weights DataFrame, aligned with ``returns`` on their common dates and
             columns; missing weights are zero.
         span: EWM span for covariance estimation; overrides ``ewm_lambda`` via
@@ -140,14 +147,13 @@ def compute_portfolio_vol(returns: pd.DataFrame,
         is_return_vol: If True, returns volatility; if False, returns variance.
         mean_adj_type: Mean subtracted from the returns before the recursion.
             ``MeanAdjType.INSAMPLE`` subtracts the full-sample mean and is forward-looking.
-        init_type: Seed of the running mean of the optional mean adjustment. It does not
-            affect the covariance recursion, which always starts from a zero matrix.
+        init_type: Seed of the legacy mean adjustment. EWMA risk ignores the seed.
         annualize: Whether to annualize: the variance is multiplied by the annualisation
             factor, so the volatility scales by its square root.
         annualization_factor: Factor for annualizing (inferred from the index if None).
             Supply it explicitly if reordering loses frequency metadata needed for inference.
-        nan_backfill: Forwarded to the optional mean adjustment. It has no effect, because
-            missing returns are set to zero before the mean adjustment and the recursion.
+        nan_backfill: In EWMA mode NAN_FILL also masks missing held assets on that date.
+            Other modes replace missing returns with zero before the recursion.
         weight_lag: Number of rows by which the weights are lagged before they meet the
             covariance (default 1).
 
@@ -166,20 +172,21 @@ def compute_portfolio_vol(returns: pd.DataFrame,
     if weight_lag != 0:
         weights = weights.shift(weight_lag)
 
-    returns_np = _to_recursion_returns(returns=returns,
-                                       span=span,
-                                       ewm_lambda=ewm_lambda,
-                                       mean_adj_type=mean_adj_type,
-                                       init_type=init_type,
-                                       nan_backfill=nan_backfill)
     weights_np = npo.to_finite_np(data=weights, fill_value=0.0)
-
-    if span is not None:
-        ewm_lambda = 1.0 - 2.0 / (span + 1.0)
-
-    portfolio_vol = compute_portfolio_var_np(returns=returns_np,
-                                             weights=weights_np,
-                                             ewm_lambda=ewm_lambda)
+    if mean_adj_type == MeanAdjType.EWMA:
+        decay = _covariance_decay(span, ewm_lambda)
+        panel = npo.to_finite_np(data=returns, fill_value=np.nan)
+        portfolio_vol = _adjusted_covariance(
+            panel, decay, nan_backfill == NanBackfill.NAN_FILL, False, weights_np,
+        )[:, 0, 0]
+    else:
+        returns_np = _to_recursion_returns(returns=returns, span=span, ewm_lambda=ewm_lambda,
+                                           mean_adj_type=mean_adj_type, init_type=init_type,
+                                           nan_backfill=nan_backfill)
+        if span is not None:
+            ewm_lambda = 1.0 - 2.0 / (span + 1.0)
+        portfolio_vol = compute_portfolio_var_np(returns=returns_np, weights=weights_np,
+                                                 ewm_lambda=ewm_lambda)
 
     if annualize:
         if annualization_factor is None:
@@ -327,7 +334,7 @@ def compute_portfolio_correlated_var_by_groups(
     """Computes portfolio VaR accounting for correlations, optionally grouped by categories.
 
     The one-period 99% VaR on date t is VAR99 * sqrt(w_t' Σ_t w_t): the weights of date t
-    with the zero-seeded EWM covariance of the log returns up to and including t, both known
+    with the raw or adjusted EWM covariance of log returns through t, both known
     at t, so the figure is the VaR of the current positions over the next period. A group's
     VaR uses the group's own weights and covariance block; group figures are standalone and do
     not add up to the total.
@@ -398,7 +405,7 @@ def compute_portfolio_independent_var_by_ac(
     """Computes the undiversified portfolio VaR: the sum of standalone instrument VaRs.
 
     Instrument i contributes ``VAR99 * abs(w_{i,t}) * σ_{i,t}``, where σ²_{i,t} is the diagonal
-    of the same zero-seeded EWM covariance Σ_t that ``compute_portfolio_correlated_var_by_groups``
+    of the EWM covariance Σ_t that ``compute_portfolio_correlated_var_by_groups``
     uses, with the same weights of date t. Adding standalone VaRs assumes that every pair of
     positions is perfectly aligned (correlation times the sign of the weight product equal to
     one), not that assets are independent: the result is the undiversified upper bound, and on
@@ -424,12 +431,13 @@ def compute_portfolio_independent_var_by_ac(
     weights, returns, reporting_dates = _align_risk_inputs(weights, returns)
 
     ewm_lambda = 0.94 if vol_span is None else 1.0 - 2.0 / (vol_span + 1.0)
-    returns_np = _to_recursion_returns(returns=returns,
-                                       span=vol_span,
-                                       ewm_lambda=ewm_lambda,
-                                       mean_adj_type=mean_adj_type)
-    vols = pd.DataFrame(np.sqrt(_compute_ewm_var_np(returns=returns_np, ewm_lambda=ewm_lambda)),
-                        index=returns.index, columns=returns.columns)
+    if mean_adj_type == MeanAdjType.EWMA:
+        vols = compute_ewm_vol(returns, span=vol_span, mean_adj_type=mean_adj_type)
+    else:
+        returns_np = _to_recursion_returns(returns=returns, span=vol_span,
+                                           ewm_lambda=ewm_lambda, mean_adj_type=mean_adj_type)
+        variances = _compute_ewm_var_np(returns=returns_np, ewm_lambda=ewm_lambda)
+        vols = pd.DataFrame(np.sqrt(variances), index=returns.index, columns=returns.columns)
 
     instrument_vars = VAR99 * vols.mul(np.abs(weights))
 

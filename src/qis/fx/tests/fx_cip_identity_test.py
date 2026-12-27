@@ -828,7 +828,7 @@ def test_optimal_hedge_uses_forward_execution_cost(monkeypatch: pytest.MonkeyPat
         """Return known risk inputs to isolate the optimizer's carry convention."""
         return vol, beta
 
-    monkeypatch.setattr(fx_hedging, "compute_fx_vol_beta", fixed_vol_beta)
+    monkeypatch.setattr(fx_hedging, "_fx_vol_beta", fixed_vol_beta)
     premium = data.get_forward_rate_for_local_ccy("CHF", "USD", is_log_returns=False)
     optimal, carry, beta_hedge = fx_hedging.compute_fx_optimal_hedge(
         prices, data.fx_spots["CHF"], premium, risk_aversion_lambda=2.0, min_max_hedge=None
@@ -889,7 +889,7 @@ def test_optimal_hedge_uses_latest_business_day_forward_quote(
         """Supply monthly risk estimates to isolate business-day quote alignment."""
         return vol, beta
 
-    monkeypatch.setattr(fx_hedging, "compute_fx_vol_beta", fixed_vol_beta)
+    monkeypatch.setattr(fx_hedging, "_fx_vol_beta", fixed_vol_beta)
     quote_dates = pd.date_range("2024-01-02", "2024-06-28", freq="B")
     premium = pd.Series(np.linspace(0.001, 0.06, len(quote_dates)), index=quote_dates)
     optimal, carry, _ = fx_hedging.compute_fx_optimal_hedge(

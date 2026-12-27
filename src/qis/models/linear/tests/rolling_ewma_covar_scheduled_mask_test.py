@@ -130,22 +130,30 @@ def test_estimate_rolling_ewma_covar_matches_independent_recursion(dtype, demean
     # Derive returns independently, respecting the accepted no-fill rule on the native B grid.
     log_prices = np.log(prices.to_numpy())
     returns = np.diff(log_prices, axis=0)
-    mean = np.zeros(4)
     state = np.zeros((4, 4))
     observed = np.zeros(4, dtype=int)
-    decay = 0.75  # span 7 -> 1 - 2 / (7 + 1)
-    for date, row in zip(dates[1:], returns):
-        finite = np.isfinite(row)
-        observed[finite] += 1
-        residual = row - mean if demean else row
-        update = np.outer(residual, residual)
-        state = decay * state + (1.0 - decay) * update
-        state[~np.isfinite(update)] = 0.0  # ZERO_FILL resets missing pair updates
+    decay = 0.75
+    for t, (date, row) in enumerate(zip(dates[1:], returns)):
+        observed += np.isfinite(row)
         if demean:
-            mean[finite] = decay * mean[finite] + (1.0 - decay) * row[finite]
+            sample = returns[:t + 1].astype(float)
+            weights = decay ** np.arange(t, -1, -1)[:, None]
+            mass = weights * np.isfinite(sample)
+            w = mass.sum(axis=0)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                mean = np.nansum(weights * sample, axis=0) / w
+                d = np.sqrt(w - (mass ** 2).sum(axis=0) / w)
+                z = np.nan_to_num(sample - mean)
+                expected = (z.T @ (weights * z)) / np.outer(d, d)
+            expected[observed < 2, :] = np.nan
+            expected[:, observed < 2] = np.nan
+        else:
+            update = np.outer(row, row)
+            state = decay * state + (1.0 - decay) * update
+            state[~np.isfinite(update)] = 0.0
+            expected = state.copy()
         if date not in actual:
             continue
-        expected = state * (0.875 if demean else 1.0)
         unavailable = observed <= (0 if warmup is None else warmup)
         expected[unavailable, :] = np.nan
         expected[:, unavailable] = np.nan

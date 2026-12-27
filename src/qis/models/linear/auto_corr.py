@@ -26,7 +26,7 @@ from statsmodels.tsa.stattools import pacf, acf
 
 # qis
 from qis.models.linear.ewm import (MeanAdjType, compute_rolling_mean_adj, compute_ewm, NanBackfill,
-                                   InitType)
+                                   InitType, compute_ewm_covar_tensor, compute_ewm_cross_xy)
 from qis.utils.df_freq import df_resample_at_int_index
 
 
@@ -347,7 +347,9 @@ def compute_ewm_matrix_autocorr_df(data: pd.DataFrame,
 
     Forward-fills, drops rows with any remaining NaN, removes the mean chosen by
     ``mean_adj_type`` (the point-in-time EWM mean with the same decay by default) and runs
-    :func:`compute_ewm_matrix_autocorr` from a zero seed.
+    :func:`compute_ewm_matrix_autocorr` from a zero seed. For unnormalised EWMA
+    covariance, use the cross block of the current-mean covariance of lagged
+    and current observations, starting with the first aligned pair.
 
     Args:
         data: observations, rows are dates and columns are assets
@@ -367,6 +369,26 @@ def compute_ewm_matrix_autocorr_df(data: pd.DataFrame,
         raise TypeError('data must be time series')
 
     data = data.ffill().dropna()
+    if mean_adj_type == MeanAdjType.EWMA and not is_normalize:
+        if lag < 0:
+            raise ValueError("lag must be non-negative")
+        values = data.to_numpy(dtype=float)
+        n = values.shape[1]
+        result = np.full((len(values), 2), np.nan)
+        current = values[lag:]
+        aligned = np.column_stack((values[:len(current)], current))
+        path = compute_ewm_covar_tensor(aligned, ewm_lambda=ewm_lambda,
+                                        mean_adj_type=MeanAdjType.EWMA)
+        for t, block in enumerate(path[1:, :n, n:], start=lag + 1):
+            diag = np.diag(block)
+            if aggregation_type == 'mean':
+                result[t, 0] = np.mean(diag)
+                if n > 1:
+                    result[t, 1] = (block.sum() - diag.sum()) / (n * (n - 1))
+            elif aggregation_type == 'median':
+                # The historical median aggregation includes the diagonal in column two.
+                result[t] = np.median(diag), np.median(block)
+        return pd.DataFrame(result, index=data.index, columns=['diagonal', 'off-diag'])
     x = compute_rolling_mean_adj(data=data.to_numpy(),
                                  mean_adj_type=mean_adj_type,
                                  ewm_lambda=ewm_lambda)
@@ -506,13 +528,28 @@ def compute_ewm_vector_autocorr_df(data: Union[pd.DataFrame, pd.Series],
         data: observations, rows are dates
         span: EWM span of the mean and of the moments, in rows
         lag: lag in rows
-        is_normalize: return the ratio; False returns the EWM lagged moment
+        is_normalize: return the ratio. False estimates covariance on lag-aligned
+            pairs about their current means with no seed, using two observations.
         var_init_type: seed of the second moment; ``InitType.ZERO`` (default) is point in
             time, ``InitType.VAR`` the full-sample variance seed, which looks ahead
 
     Returns:
         the estimates in the container of ``data``, NaN for the first ``lag`` rows
     """
+    if not is_normalize:
+        if lag < 0:
+            raise ValueError("lag must be non-negative")
+        if var_init_type not in (InitType.ZERO, InitType.VAR):
+            raise ValueError("var_init_type must be InitType.ZERO or InitType.VAR")
+        x = data.to_numpy(dtype=float)
+        current = x[lag:]
+        result = np.full(x.shape, np.nan)
+        result[lag:] = compute_ewm_cross_xy(x[:len(current)], current, span=span,
+                                            mean_adj_type=MeanAdjType.EWMA)
+        if isinstance(data, pd.Series):
+            return pd.Series(result, index=data.index, name=data.name)
+        return pd.DataFrame(result, index=data.index, columns=data.columns)
+
     x = data - compute_ewm(data=data, span=span)
     autocorr = compute_ewm_vector_autocorr(a=x.to_numpy(),
                                            span=span,

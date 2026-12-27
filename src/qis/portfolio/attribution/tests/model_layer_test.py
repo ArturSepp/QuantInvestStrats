@@ -897,8 +897,9 @@ def test_ewma_sharpe_contributions_use_two_common_denominators_and_reconcile() -
         result.annualised_components['Signal Layer Alpha']
     )
 
-    volatility = model_layer.compute_ewm_vol(
-        data=result.periodic_returns[['Benchmark', 'Full Model Net']],
+    panel = result.periodic_returns[['Benchmark', 'Full Model Net']]
+    adjusted = model_layer.compute_ewm_vol(
+        data=panel,
         span=result.span,
         mean_adj_type=model_layer.MeanAdjType.EWMA,
         init_type=model_layer.InitType.ZERO,
@@ -906,7 +907,11 @@ def test_ewma_sharpe_contributions_use_two_common_denominators_and_reconcile() -
         annualization_factor=model_layer.get_annualization_factor(freq=result.freq),
         nan_backfill=model_layer.NanBackfill.ZERO_FILL,
     ).iloc[-1]
-    values = result.periodic_returns[['Benchmark', 'Full Model Net']].to_numpy(dtype=float)
+    expected = panel.ewm(span=result.span).std().iloc[-1] * np.sqrt(12.0)
+    np.testing.assert_allclose(adjusted, expected, atol=1.0e-12, rtol=0.0)
+
+    # The Sharpe contributions retain their historical scale of contemporaneous errors.
+    values = panel.to_numpy(dtype=float)
     decay = 1.0 - 2.0 / (result.span + 1.0)
     manual_mean = np.zeros(values.shape[1])
     manual_variance = np.zeros(values.shape[1])
@@ -917,12 +922,7 @@ def test_ewma_sharpe_contributions_use_two_common_denominators_and_reconcile() -
             decay * manual_variance
             + (1.0 - decay) * np.square(row - manual_mean)
         )
-    np.testing.assert_allclose(
-        volatility.to_numpy(dtype=float),
-        np.sqrt(12.0 * manual_variance),
-        atol=1.0e-12,
-        rtol=0.0,
-    )
+    volatility = pd.Series(np.sqrt(12.0 * manual_variance), index=panel.columns)
     np.testing.assert_allclose(
         contributions['Benchmark'],
         result.annualised_components['Benchmark Return'] / volatility['Benchmark'],

@@ -231,8 +231,8 @@ def compute_fx_vol_beta(asset_price_local_ccy: pd.Series,
 
     Decomposes the asset into local and FX log-return legs, then estimates the
     exponentially-weighted FX volatility and the EWMA beta of the local return on
-    the FX return. These feed the mean-variance hedge in
-    ``compute_fx_optimal_hedge`` (the beta-hedge term is ``1 + fx_beta``).
+    the FX return. The hedge uses this beta and retains its own historical
+    decision scale for the carry tilt.
 
     Args:
         asset_price_local_ccy: Asset price quoted in its local currency.
@@ -245,9 +245,21 @@ def compute_fx_vol_beta(asset_price_local_ccy: pd.Series,
         Tuple ``(fx_vol, fx_beta)`` of Series at ``freq``: annualised FX volatility
         and the EWMA beta of the local return on the FX return. Both are point in time: the
         beta's FX variance is seeded with the first squared FX return (up to qis 5.30.3 with
-        the full-sample mean square) and its cross moment with zero. The volatility recursion
-        is seeded with ``0.08 ** 2 / af``, an 8% annual volatility at ``freq``.
+        the full-sample mean square) and its cross moment with zero. The reported volatility
+        uses the observed EW weights and the current FX mean without an initial seed. It is
+        missing until two returns are available.
     """
+    return _fx_vol_beta(asset_price_local_ccy, local_to_reference_fx_rate, freq, span,
+                        for_hedge=False)
+
+
+def _fx_vol_beta(asset_price_local_ccy: pd.Series,
+                 local_to_reference_fx_rate: pd.Series,
+                 freq: str,
+                 span: int,
+                 *,
+                 for_hedge: bool) -> Tuple[pd.Series, pd.Series]:
+    """Share the return grid and beta, keeping the decision scale separate from reported risk."""
     local_return, fx_return = compute_local_and_fx_return(
         asset_price_local_ccy=asset_price_local_ccy,
         local_to_reference_fx_rate=local_to_reference_fx_rate,
@@ -260,11 +272,18 @@ def compute_fx_vol_beta(asset_price_local_ccy: pd.Series,
                                        cross_xy_type=qis.CrossXyType.BETA,
                                        mean_adj_type=qis.MeanAdjType.EWMA,
                                        var_init_type=qis.InitType.X0)
-    fx_vol = qis.compute_ewm_vol(data=fx_return.to_frame(), span=span,
-                                 mean_adj_type=qis.MeanAdjType.EWMA,
-                                 init_value=0.08 ** 2 / qis.get_annualization_factor(freq),
-                                 annualize=True,
-                                 annualization_factor=qis.get_annualization_factor(freq))
+    af = qis.get_annualization_factor(freq)
+    data = fx_return.to_frame()
+    if for_hedge:
+        # Preserve the original carry denominator and the 8% annual prior.
+        data = qis.compute_rolling_mean_adj(data=data, span=span,
+                                            mean_adj_type=qis.MeanAdjType.EWMA,
+                                            init_type=qis.InitType.X0)
+    fx_vol = qis.compute_ewm_vol(
+        data=data, span=span, annualize=True, annualization_factor=af,
+        mean_adj_type=qis.MeanAdjType.NONE if for_hedge else qis.MeanAdjType.EWMA,
+        init_value=0.08**2 / af if for_hedge else None,
+    )
 
     return fx_vol.iloc[:, 0], fx_beta.iloc[:, 0]
 
@@ -289,7 +308,10 @@ def compute_fx_optimal_hedge(asset_price_local_ccy: pd.Series,
         the local-return-on-FX beta)
       * ``Optimal``      = ``1 - carry_ratio + fx_beta`` (carry tilt plus beta hedge)
 
-    All three are optionally clipped to ``min_max_hedge``.
+    All three are optionally clipped to ``min_max_hedge``. For continuity, the carry
+    denominator uses squared deviations from each period's updated EW mean and
+    an 8% annual volatility prior. Standalone ``compute_fx_vol_beta`` reports
+    volatility centred at the estimation date without a prior.
 
     Args:
         asset_price_local_ccy: Asset price quoted in its local currency.
@@ -316,9 +338,11 @@ def compute_fx_optimal_hedge(asset_price_local_ccy: pd.Series,
         a scheduled decision label, not a new future observation. Supplied premium indices
         determine the available schedule when a different forward panel is used.
     """
-    fx_vol, fx_beta = compute_fx_vol_beta(asset_price_local_ccy=asset_price_local_ccy,
-                                          local_to_reference_fx_rate=local_to_reference_fx_rate,
-                                          freq=freq, span=span)
+    fx_vol, fx_beta = _fx_vol_beta(
+        asset_price_local_ccy=asset_price_local_ccy,
+        local_to_reference_fx_rate=local_to_reference_fx_rate,
+        freq=freq, span=span, for_hedge=True,
+    )
     aligned_data = pd.concat([fx_vol.rename('vol'),
                               fx_beta.rename('beta'),
                               forward_rate_for_local_ccy.rename('forward')],

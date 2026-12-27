@@ -3,12 +3,9 @@
 ``estimate_rolling_ewma_covar`` returns one full matrix per rebalancing date. For an asset without
 data its row and column are missing (NaN) in both the direct and the vol-normalised estimator;
 they used to be zero in the direct path, which reads as a riskless asset. On an asset's first
-return date the demeaned residual is its first return (the EWM mean is seeded at zero, so the
-one-step error is taken against a zero prior), and both estimators give a finite, positive
-semi-definite matrix; the vol-normalised path used to give NaN there. The direct recursion starts
-from zero, so its first variance carries the warm-up factor ``1 - lambda``; the vol-normalised
-estimator rebuilds the covariance from EWM volatilities seeded with the first squared residual,
-so its first variance does not. ``warmup_period=k`` additionally masks each asset until it has
+return date adjusted covariance remains unavailable. Both adjusted estimators
+require two observed returns. The raw variants keep their first-return rules.
+``warmup_period=k`` additionally masks each asset until it has
 more than ``k`` returns.
 """
 
@@ -21,7 +18,6 @@ import pytest
 import qis
 
 _SPAN = 12
-_LAMBDA = 1.0 - 2.0 / (_SPAN + 1.0)
 _DATES = pd.date_range('2020-01-31', periods=24, freq='ME')
 _LATE_START = 6  # position of the late asset's first price
 
@@ -56,21 +52,20 @@ def test_entries_are_missing_before_inception(normalised: bool) -> None:
 
 
 @pytest.mark.parametrize('normalised', [False, True])
-def test_first_return_date_variance_starts_from_the_first_return(normalised: bool) -> None:
-    """The first variance is (1 + lambda)/2 x^2, times 1 - lambda in the direct recursion."""
+def test_first_return_is_unavailable_until_the_second_return(normalised: bool) -> None:
+    """One return gives no degrees of freedom. Two give the pandas marginal variance."""
     covars = _covars(normalised)
-    date = _DATES[_LATE_START + 1]
-    x_late = np.log1p(_prices()['late'].pct_change().iloc[_LATE_START + 1])
-    warm_up = 1.0 if normalised else 1.0 - _LAMBDA
-    expected = warm_up * 0.5 * (1.0 + _LAMBDA) * x_late ** 2
-    assert abs(covars[date].loc['late', 'late'] - expected) < 1e-15
+    first, second = _DATES[_LATE_START + 1:_LATE_START + 3]
+    assert covars[first].loc['late'].isna().all() and covars[first]['late'].isna().all()
+    expected = np.log(_prices()['late']).diff().ewm(span=_SPAN).var()
+    np.testing.assert_allclose(covars[second].loc['late', 'late'], expected[second], atol=1e-15)
 
 
 @pytest.mark.parametrize('normalised', [False, True])
 def test_matrices_after_inception_are_finite_and_psd(normalised: bool) -> None:
-    """From the late asset's first return on, every matrix is finite and PSD."""
+    """From the late asset's second return on, every matrix is finite and PSD."""
     for date, matrix in _covars(normalised).items():
-        if date >= _DATES[_LATE_START + 1]:
+        if date >= _DATES[_LATE_START + 2]:
             values = matrix.to_numpy()
             assert np.all(np.isfinite(values))
             assert np.linalg.eigvalsh(values).min() > -1e-15
@@ -113,10 +108,11 @@ def test_estimate_rolling_ewma_covar_accepts_nullable_prices(dtype, normalised, 
     ordinary = qis.estimate_rolling_ewma_covar(prices.astype(dtype.lower()), **options)
     assert list(actual) == list(ordinary) == list(dates[1:])
 
-    # The first prior mean is zero, and only the first two assets have an observed return.
-    scale = (0.75 if demean else 1.0) * (1.0 if normalised else 0.5)
+    # One observation supports only a raw moment.
     first = np.full((3, 3), np.nan)
-    first[:2, :2] = scale * np.outer(increments[:2], increments[:2])
+    if not demean:
+        scale = 1.0 if normalised else 0.5
+        first[:2, :2] = scale * np.outer(increments[:2], increments[:2])
     pd.testing.assert_frame_equal(
         actual[dates[1]], pd.DataFrame(first, index=prices.columns, columns=prices.columns),
         rtol=3e-5, atol=1e-10,

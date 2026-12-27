@@ -204,7 +204,11 @@ return. Synthetic indices require explicit normalization.
 **Hedge strategies** (from EWMA vol/beta and annualised short-forward cost):
 `annualised_cost = kappa / tau`, where `tau` is the ACT/365F year fraction from the
 opening decision to the next reset and `kappa = f/(1+f)`. Statistical volatility
-uses periods per year and an 8% annual volatility prior, with variance seed `0.08**2 / af`;
+uses the annualisation factor for the return grid. Its EW variance is centred on
+the current weighted FX mean and divided by `W - Q/W` with no prior. The estimate
+is missing until two returns are available. For continuity the hedge decision
+uses its historical `fx_var`, the annualised EW second moment of deviations
+from each period's updated mean with an 8% annual volatility prior.
 `carry_ratio = (annualised_cost / fx_var) / (2*risk_aversion_lambda)`; `Max Carry = 1 - carry_ratio`;
 `Beta Hedge = 1 + fx_beta`; `Optimal = 1 - carry_ratio + fx_beta`. All optionally clipped to `min_max_hedge`.
 

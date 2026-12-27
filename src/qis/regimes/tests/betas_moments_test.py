@@ -121,7 +121,8 @@ def test_compute_regime_ewm_betas_preserves_missing_assets_as_undefined(dtype, s
                             columns=['Bear', 'Normal', 'Bull'])
     pd.testing.assert_frame_equal(betas, expected)
     assert np.isnan(idio_vars['Unavailable'])
-    np.testing.assert_allclose(idio_vars[['Healthy', 'Cash', 'Ragged']], 0., atol=1e-28)
+    # Each fitted block has two points and two coefficients. No residual df remain.
+    assert idio_vars[['Healthy', 'Cash', 'Ragged']].isna().all()
     pd.testing.assert_frame_equal(sampled, before)
 
 
@@ -163,8 +164,17 @@ def test_compute_regime_ewm_betas_preserves_identified_neighbors(
             beta = (weights @ ((x - xm) * (y - ym))) / (weights @ ((x - xm) ** 2))
             expected.loc[asset, regime] = beta
             residuals.loc[block.index, asset] = y - (ym - beta * xm) - beta * x
-    expected_vars = residuals.apply(
-        lambda r: _regime_stream_weights(r.notna().sum(), 40.) @ r.dropna().to_numpy() ** 2)
+    # Project out one weighted intercept per fitted regime on the original calendar.
+    fitted = residuals['A'].notna()
+    w = (39. / 41.) ** np.arange(len(sampled) - 1, -1, -1)[fitted]
+    indicators = pd.get_dummies(sampled.loc[fitted, regime_column], dtype=float)
+    blocks = indicators[['Normal', 'Bull']].to_numpy()
+    design = np.column_stack([blocks, blocks * sampled.loc[fitted, ['BM']].to_numpy(float)])
+    gram = design.T @ (w[:, None] * design)
+    h = np.trace(np.linalg.solve(gram, design.T @ (w[:, None] ** 2 * design)))
+    errors = residuals.loc[fitted].to_numpy(copy=True)
+    errors -= blocks @ ((blocks.T @ (w[:, None] * errors)) / (blocks.T @ w[:, None]))
+    expected_vars = pd.Series((w @ errors ** 2) / (w.sum() - h), index=assets)
     actual, idio_vars = compute_regime_ewm_betas(sampled, 'BM', regime_column=regime_column)
     tolerance = 1e-5 if '32' in dtype else 1e-11
     pd.testing.assert_frame_equal(actual, expected, rtol=tolerance, atol=1e-12)

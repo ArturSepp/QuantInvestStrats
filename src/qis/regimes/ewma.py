@@ -60,7 +60,10 @@ def compute_regime_ewm_betas(sampled_returns_with_regime_id: pd.DataFrame,
 
     Within each regime the betas use the regime-time EWMA covariance of the demeaned pair, seeded
     at the sample covariance, and an intercept at the EWMA means, which is discarded. The
-    idiosyncratic variance is the calendar-time EWMA of the squared pooled residuals.
+    idiosyncratic variance uses the fitted slopes with calendar-weighted intercepts.
+    Pool the residual sums of squares and the W - h divisors across regimes. Each
+    identified regime contributes an intercept and slope to the weighted hat trace.
+    Unidentified blocks contribute nothing. A saturated design has no variance.
 
     Args:
         sampled_returns_with_regime_id: periodic returns with a regime column
@@ -81,7 +84,12 @@ def compute_regime_ewm_betas(sampled_returns_with_regime_id: pd.DataFrame,
     regimes = get_ordered_regimes(data[regime_column])
     assets = [c for c in data.columns if c not in (regime_column, benchmark)]
     betas = {}
-    residuals = pd.DataFrame(index=data.index, columns=assets, dtype=float)
+    numerator = pd.Series(0., index=assets)
+    divisor = pd.Series(0., index=assets)
+    decay = 1. - 2. / (span + 1.)
+    n = len(sampled_returns_with_regime_id)
+    calendar = pd.Series(decay ** np.arange(n - 1, -1, -1),
+                         index=sampled_returns_with_regime_id.index)
     for regime, block in data.groupby(regime_column, sort=False, observed=True):
         x = block[benchmark].to_numpy()
         xm = float(compute_ewm(data=block[benchmark], span=span, init_type=InitType.MEAN).iloc[-1])
@@ -100,9 +108,27 @@ def compute_regime_ewm_betas(sampled_returns_with_regime_id: pd.DataFrame,
             covar = compute_ewm_covar(a=xy, span=span, covar0=(xy.T @ xy) / len(xy))
             beta = float(covar[0, 1] / covar[0, 0]) if covar[0, 0] > 0.0 else np.nan
             betas.setdefault(asset, {})[regime] = beta
-            residuals.loc[block.index, asset] = y - (ym - beta * xm) - beta * x
+            if not np.isfinite(beta):
+                continue
+
+            # In a block with centred benchmark, the intercept and slope are
+            # orthogonal. Their two leverage terms add across disjoint regimes.
+            w = calendar.loc[block.index].to_numpy()
+            observed = np.isfinite(x) & np.isfinite(y) & (w > 0.)
+            if observed.sum() < 2:
+                continue
+            w = w[observed]
+            factor = x[observed].astype(float)
+            centred = factor - np.average(factor, weights=w)
+            xx = w @ centred ** 2
+            if xx <= 0. or np.ptp(factor) == 0.:
+                continue
+            residual = y[observed].astype(float) - beta * factor
+            residual -= np.average(residual, weights=w)
+            numerator[asset] += w @ residual ** 2
+            if len(w) > 2:
+                h = (w @ w) / w.sum() + ((w * centred) @ (w * centred)) / xx
+                divisor[asset] += w.sum() - h
     betas = pd.DataFrame(betas).T[regimes]
-    idio_vars = residuals.apply(
-        lambda r: np.nan if r.isna().all() else float(compute_ewm(
-            data=r.dropna() ** 2, span=span, init_type=InitType.MEAN).iloc[-1]))
+    idio_vars = numerator / divisor.where(divisor > 0.)
     return betas, idio_vars

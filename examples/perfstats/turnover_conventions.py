@@ -90,7 +90,7 @@ def compute_convention_comparison(
     )
     # The paper's sqrt(a) * sigma[t] input is annualized here with a=12.
     annualized_vols = (
-        prices.pct_change(fill_method=None).ewm(span=12, adjust=False).std()
+        prices.pct_change(fill_method=None).ewm(span=12, adjust=True).std(bias=False)
         * (12.0 ** 0.5)
     )
     results = {}

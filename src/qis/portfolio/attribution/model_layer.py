@@ -52,6 +52,7 @@ from qis.models.linear.ewm import (
     compute_ewm_beta_alpha_forecast,
     compute_ewm_sharpe,
     compute_ewm_vol,
+    compute_rolling_mean_adj,
 )
 from qis.perfstats.config import PerfStat
 from qis.utils.annualisation import get_annualization_factor
@@ -895,10 +896,18 @@ def _compute_model_layer_sharpe_contributions(
         )
         volatility_description = 'full-sample'
     else:
-        volatility = compute_ewm_vol(
+        # Keep the historical Sharpe scale of contemporaneous deviations.
+        centred = compute_rolling_mean_adj(
             data=periodic_returns[required_returns],
             span=span,
             mean_adj_type=MeanAdjType.EWMA,
+            init_type=InitType.ZERO,
+            nan_backfill=NanBackfill.ZERO_FILL,
+        )
+        volatility = compute_ewm_vol(
+            data=centred,
+            span=span,
+            mean_adj_type=MeanAdjType.NONE,
             init_type=InitType.ZERO,
             annualize=True,
             annualization_factor=get_annualization_factor(freq=freq),
@@ -992,6 +1001,9 @@ def compute_model_layer_ewma_sharpe_contributions(
     contributions add exactly to the endpoint model's log-return Sharpe ratio. This common-risk
     bridge is distinct from the order-dependent stage Sharpes returned by
     :func:`compute_model_layer_ewma_stage_sharpes`.
+    Both denominators retain the zero-seeded EW mean of squared deviations from each
+    contemporaneous EW mean, square-rooted and annualised. Standalone EWMA volatility
+    instead centres the whole history at the reporting date.
 
     Args:
         attribution: Current EWMA regression attribution containing return contributions and the

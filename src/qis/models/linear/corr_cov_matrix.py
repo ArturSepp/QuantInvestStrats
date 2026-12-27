@@ -49,16 +49,15 @@ def estimate_rolling_ewma_covar(prices: pd.DataFrame,
     because the estimation frequency sets the sampling error and the rebalancing frequency sets the
     turnover.
 
-    The recursion starts from a zero matrix, so the first matrices are scaled down by the
-    warm-up factor ``1 - lambda^K`` after ``K`` returns; pass ``warmup_period`` to mask each
-    asset until it has enough returns, or a ``time_period`` that starts a few spans after the
-    first price. An asset's row and column are NaN until its first return, in both estimators.
-    On that date the direct recursion gives ``(1 - lambda) x x'`` (times ``(1 + lambda) / 2``
-    when demeaned); the vol-normalised estimator rebuilds the covariance from EWM volatilities
-    seeded with the first squared residual, so its first variances carry no ``1 - lambda``
-    warm-up factor. Missing returns after an asset's first return
-    reset the affected entries to zero (``NanBackfill.ZERO_FILL``), which keeps every matrix
-    positive semi-definite.
+    With demeaning, each date uses the observed returns through that date, centred
+    on each column's current weighted mean. Each marginal variance uses W - Q/W,
+    with no seed. Missing rows age the weights. The vol-normalised variant preserves
+    the historical correlation of normalised forecast errors and uses these same
+    marginal volatilities. A zero volatility gives zero covariance. When a correlation
+    is unavailable after a reset, its off-diagonal contribution is zero.
+
+    Without demeaning, the raw recursion retains its zero seed and ZERO_FILL resets.
+    The raw vol-normalised variant seeds volatility with the first squared observation.
 
     The estimator supports pandas nullable ``Float32`` and ``Float64`` columns in the dense
     floating-point log-return panel produced by price conversion.
@@ -73,15 +72,10 @@ def estimate_rolling_ewma_covar(prices: pd.DataFrame,
         span: EWM span in units of ``returns_freq``
         is_apply_vol_normalised_returns: estimate the correlation on vol-normalised returns and
             rebuild the covariance from it, which stops a single volatile asset dominating
-        demean: remove the EWM mean before estimating. The residual is the one-step forecast
-            error ``x_t - m_{t-1}`` against the EWM mean of the previous date, so it is point in
-            time; the mean starts from zero, so the first residual of an asset is its first
-            return. The matrix is multiplied by ``(1 + lambda) / 2``, which makes it unbiased for
-            iid returns once the seed is forgotten. False takes the second moment about zero
+        demean: estimate current-mean covariance. False takes moments about zero.
         apply_an_factor: annualise, so the matrix is in annual units
-        warmup_period: None masks an asset only before its first return. An integer ``k``
-            also masks it for its first ``k`` returns, counted from its own first return, so
-            its row and column are NaN until it has ``k + 1`` returns
+        warmup_period: mask the first k finite returns of each asset. The adjusted
+            estimator always requires at least two observations per asset.
 
     Returns:
         rebalancing date to the covariance matrix estimated at that date, indexed and labelled by
@@ -89,24 +83,24 @@ def estimate_rolling_ewma_covar(prices: pd.DataFrame,
     """
     returns = ret.to_returns(prices=prices, is_log_returns=True, drop_first=True, freq=returns_freq)
     returns_np = float_working_panel(returns).to_numpy()
-    if demean:
-        # the EWM mean m_t includes x_t, so x_t - m_t = lambda (x_t - m_{t-1}): dividing by lambda
-        # gives the one-step forecast error against the prior mean m_{t-1}. The mean is seeded at
-        # zero, so an asset's first residual is its first return rather than exactly zero, which
-        # would give a zero first volatility and a NaN in the vol-normalised estimator.
-        # Its steady-state covariance for iid returns is 2 / (1 + lambda) Sigma, so the residual is
-        # scaled by sqrt((1 + lambda) / 2) to make the covariance unbiased.
-        ewm_lambda = 1.0 - 2.0 / (span + 1.0)
-        prior_mean = ewm.compute_ewm(returns_np, span=span, init_type=ewm.InitType.ZERO)
-        prior_mean_residual = (returns_np - prior_mean) / ewm_lambda
-        x = np.sqrt(0.5 * (1.0 + ewm_lambda)) * prior_mean_residual
+    policy = ewm.NanBackfill.ZERO_FILL
+    if demean and is_apply_vol_normalised_returns:
+        # Keep the existing correlation on normalised, scaled prior-mean errors.
+        if span <= 1:
+            raise ValueError("adjusted covariance requires span > 1")
+        decay = 1.0 - 2.0 / (span + 1.0)
+        mean = ewm.compute_ewm(returns_np, span=span, init_type=ewm.InitType.ZERO)
+        errors = np.sqrt(0.5 * (1.0 + decay)) * ((returns_np - mean) / decay)
+        _, correlations, _ = ewm.compute_ewm_covar_tensor_vol_norm_returns(
+            a=errors, span=span, nan_backfill=policy, is_corr=True)
+        vols = ewm.compute_ewm_vol(returns_np, span=span, mean_adj_type=ewm.MeanAdjType.EWMA)
+    elif is_apply_vol_normalised_returns:
+        covar_tensor_txy, _, _ = ewm.compute_ewm_covar_tensor_vol_norm_returns(
+            a=returns_np, span=span, nan_backfill=policy)
     else:
-        x = returns_np
-
-    if is_apply_vol_normalised_returns:
-        covar_tensor_txy, _, _ = ewm.compute_ewm_covar_tensor_vol_norm_returns(a=x, span=span, nan_backfill=ewm.NanBackfill.ZERO_FILL)
-    else:
-        covar_tensor_txy = ewm.compute_ewm_covar_tensor(a=x, span=span, nan_backfill=ewm.NanBackfill.ZERO_FILL)
+        covar_tensor_txy = ewm.compute_ewm_covar_tensor(
+            a=returns_np, span=span, nan_backfill=policy,
+            mean_adj_type=ewm.MeanAdjType.EWMA if demean else ewm.MeanAdjType.NONE)
 
     # an asset without data, or still in its warm-up, has no covariance: NaN in its row and
     # column rather than the zero that the reset recursion carries, which reads as no risk
@@ -136,7 +130,13 @@ def estimate_rolling_ewma_covar(prices: pd.DataFrame,
             # np.where copies this slice so the engine tensor and other dates stay untouched.
             available = is_available[idx]
             pair_available = available[:, None] & available[None, :]
-            masked_covar = np.where(pair_available, covar_tensor_txy[idx], np.nan)
+            if demean and is_apply_vol_normalised_returns:
+                corr = np.nan_to_num(correlations[idx], nan=0.)
+                np.fill_diagonal(corr, 1.)
+                matrix = corr * np.outer(vols[idx], vols[idx])
+            else:
+                matrix = covar_tensor_txy[idx]
+            masked_covar = np.where(pair_available, matrix, np.nan)
             covar_t = pd.DataFrame(masked_covar, index=tickers, columns=tickers)
             covars[date] = an_factor*covar_t
     return covars

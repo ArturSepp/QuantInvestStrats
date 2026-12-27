@@ -142,13 +142,11 @@ def test_var_seed_is_rejected_for_a_mean() -> None:
         compute_ewm(np.ones(5), init_type=InitType.VAR)
 
 
-def test_var_seed_with_mean_adjustment_seeds_the_mean_with_the_sample_mean() -> None:
-    """Under VAR the EWMA mean adjustment of compute_ewm_vol takes the full-sample mean seed."""
+def test_var_seed_with_mean_adjustment_has_no_effect() -> None:
+    """The EWMA variance uses observed weights even when given a VAR seed."""
     rng = np.random.default_rng(1)
     returns = pd.Series(rng.standard_normal(200) * 0.01 + 0.002)
     actual = compute_ewm_vol(returns, ewm_lambda=0.9, mean_adj_type=MeanAdjType.EWMA,
                              init_type=InitType.VAR, apply_sqrt=False)
-    centred = returns - compute_ewm(returns, ewm_lambda=0.9, init_type=InitType.MEAN)
-    expected = compute_ewm_vol(centred, ewm_lambda=0.9, init_value=float(np.var(centred)),
-                               apply_sqrt=False)
+    expected = returns.ewm(alpha=.1).var()
     np.testing.assert_allclose(actual, expected, rtol=1e-12)

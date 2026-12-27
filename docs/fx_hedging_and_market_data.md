@@ -174,12 +174,14 @@ removes the FX exposure implied by the regression. `Max Carry` is $1-c/(2\lambda
 which ignores the beta and tilts away from a full principal hedge when hedging is expensive.
 All three ratios are clipped to `min_max_hedge`, $[0,1]$ by default.
 
-The inputs are point-in-time EWMA estimates on the `freq` grid. `compute_fx_vol_beta`
-estimates $\beta$ with `qis.compute_ewm_cross_xy` and the annualised $\sigma_{FX}$ with
-`qis.compute_ewm_vol`, both with EWMA mean adjustment and span 36 by default. The volatility's
-variance recursion is seeded with $0.08^2/\mathrm{af}$, the period variance of an
-8% annual volatility at the requested frequency. The beta's cross moment starts at zero
-and its FX variance at the first squared FX return. The carry $c$ is the short-forward
+The inputs are point-in-time EW estimates on the `freq` grid with span 36 by default.
+For continuity, `compute_fx_optimal_hedge` uses each FX return's deviation from its own
+updated EW mean. The hedge variance starts at $0.08^2/\mathrm{af}$, the period variance of
+an 8% annual volatility. Standalone `compute_fx_vol_beta` reports annualised volatility
+using the mean at the estimation date and the observed-weight divisor, with no prior.
+Both functions use the same beta from `qis.compute_ewm_cross_xy`. Its cross moment
+starts at zero and its FX variance at the first squared FX return.
+The carry $c$ is the short-forward
 cost $\kappa=f/(1+f)$ divided by the priced interval's ACT/365F fraction $\tau$.
 The opening-labelled premium and its calendar maturity refer to the next reset.
 Statistical annualisation remains separate and scales only risk estimates. The default

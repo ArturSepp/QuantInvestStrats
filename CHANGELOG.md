@@ -7,6 +7,67 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.6.0] - 2026-12-27
+
+### Changed
+
+- **Demeaned EW variance and covariance now use the weighted mean at the reporting
+  date and the observed-weight divisor.** With `MeanAdjType.EWMA`,
+  `compute_ewm_vol` ignores both seeds and requires two observations. Its long-run
+  variance level for IID observations increases by `N(N+1)/(N-1)^2`, a factor of
+  1.087 at span 36. Volatility scales by the square root of that factor.
+  `estimate_rolling_ewma_covar(demean=True)` loses its zero-start shortfall in the
+  first rows of each asset's history. On a common complete grid its long-run
+  level is unchanged. With gaps, elapsed time now ages the observed weights.
+  Marginal variances match pandas. Pairs with different calendars share a
+  positive semidefinite construction and can differ from pairwise deletion.
+- The change also affects the covariance output of `compute_ewm_cross_xy`, the
+  unnormalised lagged covariance wrappers, Newey–West volatility, reported FX
+  volatility, EW portfolio risk, grouped VaR and the volatility returned by
+  `compute_ra_returns`. Existing ratios, correlations, target weights and scaled
+  returns keep their definitions. The reported volatility can therefore differ
+  from the historical trading scale. Model-layer Sharpe contributions retain
+  their zero-seeded scale of contemporaneous deviations. Optimal and carry FX
+  hedge weights retain the historical decision scale and 8% annual prior.
+- `compute_ewm_beta_alpha_forecast` reports adjusted factor and residual variance
+  under EWMA. `compute_regime_ewm_betas` pools residual risk on the calendar grid.
+  Both residual divisors subtract the weighted hat trace for fitted intercepts
+  and slopes. Fitted coefficients, predictions and R-squared are unchanged.
+  Raw second moments, `demean=False`, INSAMPLE and EXPANDING are unchanged.
+
+Mean variance divided by true variance on 2,000 simulated weekly series at
+span 52, from `conventions_probe.py` with seed 12. The two historical columns
+show contemporaneously centred squares and the 6.5.0 rolling estimator.
+
+| Returns | Contemporaneous | 6.5.0 forecast error | 6.6.0 adjusted |
+|---:|---:|---:|---:|
+| 4 | 0.187 | 0.136 | 0.969 |
+| 13 | 0.564 | 0.390 | 1.004 |
+| 26 | 0.795 | 0.627 | 0.999 |
+| 52 | 0.925 | 0.868 | 1.006 |
+| 104 | 0.942 | 0.981 | 0.999 |
+| 208 | 0.940 | 0.996 | 0.996 |
+| 400 | 0.937 | 0.993 | 0.993 |
+
+To reproduce the earlier default-seed EWMA volatility, supply the original
+series `x` and span `n`. For the earlier rolling covariance supply the same
+two-dimensional log-return panel and sample the result on the original dates,
+retaining the original availability masks and annualisation.
+
+```python
+import numpy as np
+import qis
+
+centred = qis.compute_rolling_mean_adj(x, span=n)
+old_vol = qis.compute_ewm_vol(centred, span=n, mean_adj_type=qis.MeanAdjType.NONE)
+decay = 1.0 - 2.0 / (n + 1.0)
+deviations = qis.compute_rolling_mean_adj(x, span=n, init_type=qis.InitType.ZERO)
+errors = np.sqrt(n / (n + 1.0)) * (np.asarray(deviations) / decay)
+old_cov = qis.compute_ewm_covar_tensor(
+    errors, span=n, mean_adj_type=qis.MeanAdjType.NONE, nan_backfill=qis.NanBackfill.ZERO_FILL
+)
+```
+
 ### Added
 
 - `compute_ewm_covar` and `compute_ewm_covar_tensor` accept

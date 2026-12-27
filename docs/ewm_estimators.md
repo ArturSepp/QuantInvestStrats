@@ -241,10 +241,10 @@ the full-sample slope through the origin.
 
 `InitType.VAR` seeds a second-moment recursion with the full-sample variance of the observations:
 in `compute_ewm_vol` and `compute_ewm_newey_west_vol` the seed is $\operatorname{Var}(\tilde x)$,
-of order $10^{-4}$ for daily returns with 1% volatility. A mean recursion cannot take it:
-`compute_ewm` and `compute_rolling_mean_adj` raise `ValueError`, and an EWMA mean adjustment
-requested together with `VAR` is seeded with `MEAN`. Before this release `VAR` seeded the
-variance with the variance of $x^2$, of order $10^{-8}$, and seeded a mean with a variance.
+of order $10^{-4}$ for daily returns with 1% volatility.
+Both `compute_ewm` and `compute_rolling_mean_adj` reject `VAR` for a mean.
+The adjusted EWMA variance ignores `init_type` and `init_value`. The current-mean
+estimate has no seed.
 
 `X0` takes each column's first finite observation, so a column that starts after missing rows
 starts at $m_{t_0}=x_{t_0}$, exactly like a column that starts on row 0, and its path is the one
@@ -257,8 +257,18 @@ $\lambda=0.94$.
 
 ### Mean adjustment
 
-The volatility, Newey–West and cross-moment functions first replace $x_t$ by
-$\tilde x_t=x_t-\hat\mu_t$, with $\hat\mu_t$ chosen by `MeanAdjType`:
+For variance in `MeanAdjType.EWMA`, give `compute_ewm_vol` the original observations.
+At each date $t$, give each finite $x_s$ weight $w_s=\lambda^{t-s}$ for $s\le t$.
+Write $W=\sum_s w_s$, $Q=\sum_s w_s^2$ and $\bar x_t=\sum_s w_s x_s/W$. Then
+
+$$
+v_t=\frac{\sum_s w_s(x_s-\bar x_t)^2}{W-Q/W}.
+$$
+
+There must be two observations and a positive divisor. The result agrees with
+`Series.ewm(span=N).var()` on the same calendar. The centred series
+returned by `compute_rolling_mean_adj` uses each row's own mean
+$\tilde x_t=x_t-\hat\mu_t$. Its choices are listed below.
 
 | `MeanAdjType` | $\hat\mu_t$ | Timing and implementation notes |
 |---|---|---|
@@ -294,15 +304,19 @@ $\operatorname{Var}(m_{t-1})=\sigma^2(1-\lambda)/(1+\lambda)$ by the unit-varian
 below. Hence $\mathbb{E}(x_t-m_{t-1})^2=2\sigma^2/(1+\lambda)$; multiply by $\lambda^2$ from the
 identity. $\square$
 
-The factor is 0.920 at $N=36$ and 0.989 at $N=260$: an EWM volatility with
-`MeanAdjType.EWMA` is biased low by 4.1% and 0.6% respectively. It is the price of centring on a
-mean that has already seen the observation being centred.
+The factor is 0.920 at $N=36$ and 0.989 at $N=260$. These are long-run levels of
+the **second moment of the centred series** relative to the population variance.
+For that historical calculation, pass the output of `compute_rolling_mean_adj`
+to `compute_ewm_vol` with `MeanAdjType.NONE`. The current-mean variance above
+has expected level one under the same IID assumptions. See the
+[variance convention and impact analysis](https://github.com/ArturSepp/QuantInvestStrats/blob/main/docs/ewm_variance_convention.md).
 
 ### Missing observations
 
-`NanBackfill` decides the state at a row where the update is not finite, after a column's first
-observation. The rule applies entry by entry, so in a covariance recursion a missing asset affects
-only its own row and column.
+In adjusted EWMA variance and covariance, a gap contributes no observation and
+the weights age by one period. `NAN_FILL` also masks the estimate at the gap.
+For seeded recursions, `NanBackfill` sets the state at a missing observation
+as follows. The raw covariance recursion applies these rules entry by entry.
 
 | `NanBackfill` | State at a missing row | Output at the row |
 |---|---|---|
@@ -324,17 +338,18 @@ was exactly zero, a genuine zero covariance included, as missing.
 
 ### Volatility and annualisation
 
-**Definition.** The EWM variance and volatility are
+**Definition.** The seeded second moment and the annualised volatility are
 
 $$
 v_t=\lambda v_{t-1}+(1-\lambda)\tilde x_t^2,\qquad
 \hat\sigma_t=\sqrt{\mathrm{af}\,\max\big(v_t,\underline v_t\big)} .
 $$
 
-`compute_ewm_vol` applies the steps in this order: mean adjustment, squaring, seeding (with `X0`,
-$v_{t_0}=\tilde x_{t_0}^2$), the recursion, the optional floor, warm-up masking, annualisation
-and the square root (`apply_sqrt=False` returns the variance). An explicit `init_value` is the
-seed $v_{-1}$ before the first observation, so $v_{t_0}=\lambda v_{-1}+(1-\lambda)\tilde x_{t_0}^2$.
+For `MeanAdjType.EWMA`, replace $v_t$ by the current-mean estimate above. For
+other modes the seeded recursion uses the squared first observation with `X0`,
+or the supplied `init_value` before the first update. In both cases the optional
+floor, warm-up mask, annualisation and square root follow in that order.
+Set `apply_sqrt=False` for variance.
 
 - **Annualisation.** It applies when `annualize=True` or `annualization_factor` is given. For
   pandas input $\mathrm{af}$ is inferred from the index by
@@ -352,8 +367,22 @@ seed $v_{-1}$ before the first observation, so $v_{t_0}=\lambda v_{-1}+(1-\lambd
 
 ### Covariance and correlation
 
-**Definition.** For a vector of observations $x_t$ of $n$ assets, `compute_ewm_covar` and
-`compute_ewm_covar_tensor` run
+**Definition.** Both `compute_ewm_covar` and `compute_ewm_covar_tensor` accept
+`mean_adj_type=MeanAdjType.EWMA` for a panel of original observations. For column
+$i$ let $d_i=W_i-Q_i/W_i$. On each available column form
+$z_{si}=\sqrt{w_s}(x_{si}-\bar x_{i,t})/\sqrt{d_i}$ on observed rows and zero
+on missing rows. Then $\hat\Sigma_t=Z^{\top}Z$ on the available block. The diagonal
+contains the marginal variances. On common calendars the off-diagonal entries agree
+with pandas. With different calendars this construction preserves positive
+semidefiniteness. Each unavailable column and its row remain missing.
+
+`estimate_rolling_ewma_covar(demean=True)` applies this estimator to log returns
+and samples the result on its rebalancing schedule. In its vol-normalised variant
+the marginal volatilities scale the existing correlation of normalised forecast
+errors. Zero volatilities give zero exposure to covariance. Unavailable correlations
+after a reset contribute zero off the diagonal.
+
+With the default `MeanAdjType.NONE`, the covariance kernels use the seeded recursion
 
 $$
 \hat\Sigma_t=\lambda\hat\Sigma_{t-1}+(1-\lambda)\,x_t x_t^{\top},\qquad t=0,\dots,T-1,
@@ -368,9 +397,9 @@ $$
 \operatorname{diag}\big(\hat\Sigma_t\big)=v_t-\lambda^{t+1}x_0^2
 $$
 
-elementwise, where $v_t$ is the `X0`-seeded variance of `compute_ewm_vol`. The functions take $x$
-as given: there is no mean-adjustment argument, and a centred estimate requires demeaning the
-input first.
+elementwise for a complete panel with zero covariance seed. Here $v_t$ is the
+`X0`-seeded second moment from `compute_ewm_vol`. The following seed and gap
+results concern this raw recursion.
 
 **Proposition (positive semidefiniteness).** If $\hat\Sigma_{-1}$ is positive semidefinite and
 every $x_t$ is complete, every $\hat\Sigma_t$ is positive semidefinite.
@@ -441,8 +470,10 @@ correlation matrix of a semidefinite matrix.
 
 ### Betas and cross moments
 
-`compute_ewm_cross_xy` forms the products after the optional mean adjustment (seeded by
-`init_type`), then runs three recursions:
+With `CrossXyType.COVAR` and EWMA adjustment each aligned pair uses the two
+current means and the covariance rule above. The beta and correlation outputs
+keep the original moments on contemporaneous deviations. Those ratios and the
+remaining cross-moment modes use the following recursions.
 
 $$
 M^{xy}_t=\lambda M^{xy}_{t-1}+(1-\lambda)\tilde x_t\tilde y_t,\qquad
@@ -499,8 +530,11 @@ prediction $\hat\beta_{t-1}x_t+\hat\alpha_{t-1}$, which is missing on the first 
 residual variance and $R^2$ of $y_t-\hat\beta_t x_t-\hat\alpha_t$. A prior `beta_init_value`
 $=\beta_0$ replaces the first informative pair $(x_f,y_f)$ by $(x_f,\beta_0x_f)$ and seeds both
 moments with it, so the first beta is $\beta_0$ and the prior keeps weight $\lambda^{t-f}$.
-Before this release the default seed was `MEAN`, the prediction used $\hat\beta_t$ and
-$\hat\alpha_t$, and the beta moments ignored `nan_backfill`.
+With EWMA adjustment the reported factor variance uses the current weighted
+mean. The residual variance uses the reporting-date slope on paired observations
+and a weighted intercept. Its divisor is $W-h$, with $h$ the weighted hat trace
+for an intercept and slope. This leaves the fitted coefficients, predictions
+and internal moments of $R^2$ unchanged.
 
 `ewm_xy_convolution(returns, freq, signals, convolution_type)` measures lagged dependence at a
 horizon of $h$ rows, $h$ being `get_annualization_factor(freq)` as a whole number: 252 for
@@ -711,6 +745,11 @@ their missing rows differ. Any division by asset volatility belongs to the calle
 dated $t$ includes the level at $t$ and is available for the following period.
 
 ### Newey–West EWM variance
+
+With EWMA adjustment, compute the ratio of the two historical moments below on
+the contemporaneously centred series. Multiply the adjusted variance by that
+ratio. An undefined ratio gives a missing result. This preserves the dimensionless
+serial-correlation correction.
 
 **Definition.** `compute_ewm_newey_west_vol(data, num_lags=q)` corrects the EWM variance of
 `compute_ewm_vol` with Bartlett-weighted EWM autocovariances of the mean-adjusted series:
@@ -1259,13 +1298,18 @@ Contracts worth knowing at the call site:
   it one period. Contemporaneous estimates also shrink what they measure: EWMA-centred
   residuals by $\lambda$, normalised returns to at most $\sqrt{(N+1)/2}$, scores to at most
   $\sqrt{(N-1)/2}$.
+- **Demeaned risk.** Use the raw observations and `MeanAdjType.EWMA` to estimate
+  variance. A second moment of contemporaneous deviations has the lower level
+  proved above. A short history can still produce a noisy estimate even when
+  its expected variance is correct.
 - **Second moments about zero.** The default volatility, covariance, beta and correlation are
   uncentred. For daily returns this matters little; for monthly returns, spreads, signals and
   factor returns with a large mean it does.
 - **Span choice.** A span trades noise against lag. The mean lag of $(N-1)/2$ rows is the delay
   with which a step change in volatility is absorbed; the effective size $N$ sets the sampling
   error, roughly $1/\sqrt{2N}$ relative error for a Gaussian volatility estimate.
-- **Missing data.** The column-wise default `FFILL` treats a gap as stopped time. The
+- **Missing data.** Adjusted EWMA risk ages the weights through gaps. For the
+  seeded recursion the column-wise default `FFILL` stops time. The raw
   covariance functions default to `DEFLATED_FFILL`, which treats a gap as a zero observation and
   keeps every matrix positive semidefinite; an explicit `FFILL` can break that with asynchronous
   gaps; `ZERO_FILL` erases history, and `NAN_FILL` erases it and reports the gap.

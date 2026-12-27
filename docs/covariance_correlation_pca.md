@@ -34,7 +34,7 @@ Three questions separate the estimators, and the qis functions answer them diffe
 |---|---|---|---|---|
 | Common-sample covariance or correlation | `compute_masked_covar_corr` on a panel without NaN | Sample mean | Yes | No: full sample |
 | Pairwise-complete covariance or correlation | `compute_masked_covar_corr` on a panel with NaN | Overlap means of each pair | Not guaranteed | No: full sample |
-| EWM covariance on rebalancing dates | `estimate_rolling_ewma_covar` | Previous date's EWM mean, with an $N/(N+1)$ rescaling | Yes | Yes |
+| EWM covariance on rebalancing dates | `estimate_rolling_ewma_covar` | Current weighted mean and observed-weight divisor | Yes | Yes |
 | Uncentred EWM correlation paths | `compute_ewm_corr_df`, `compute_ewm_corr_single`, `compute_data_pca_r2` | None | Yes | Yes |
 
 The spectral layer works on any symmetric matrix: `apply_pca` and `compute_pca_r2` for eigenvalues
@@ -48,7 +48,7 @@ portfolios, and `matrix_regularization` for eigenvalue clipping.
 | Return basis | Caller's returns for `compute_masked_covar_corr` and the EWM correlation functions; `estimate_rolling_ewma_covar` forms log returns from prices |
 | Sampling grid | Native rows of the input; `estimate_rolling_ewma_covar` samples prices at `returns_freq` and reports on `rebalancing_freq` dates |
 | Annualisation | Per period unless stated: a covariance annualises by $\mathrm{af}$, a volatility by $\sqrt{\mathrm{af}}$, a correlation not at all; `estimate_rolling_ewma_covar` multiplies by $\mathrm{af}$ inferred from its return grid |
-| Mean adjustment | Sample mean with `ddof=1` (common sample); overlap means of each pair (pairwise covariance and correlation); EWM mean of the previous date, rescaled by $N/(N+1)$ (`estimate_rolling_ewma_covar`); none (EWM correlations) |
+| Mean adjustment | Sample mean with `ddof=1` (common sample); overlap means of each pair (pairwise covariance and correlation); current weighted mean with divisor $W-Q/W$ (`estimate_rolling_ewma_covar`); none (EWM correlations) |
 | Timing | Full-sample and pairwise matrices use the whole sample and are descriptive; an EWM matrix dated $t$ uses returns up to and including $t$ and serves a decision at $t$ applied over $(t,t+1]$ |
 | Output units | Covariance in squared return units per period, or per year after $\mathrm{af}$; correlations and variance shares dimensionless; eigen-portfolios scaled to unit variance in the units of $\Sigma$ |
 | qis default | `estimate_rolling_ewma_covar(returns_freq='W-WED', rebalancing_freq='QE', span=52, demean=True, apply_an_factor=True)`; `compute_ewm_corr_df(ewm_lambda=0.94)`; `matrix_regularization(cut=1e-5)` |
@@ -67,7 +67,7 @@ portfolios, and `matrix_regularization` for eigenvalue clipping.
 | $O_i$, $O_{ij}$, $n_{ij}$ | Dates on which asset $i$ is observed; overlap $O_i\cap O_j$; its size | Pairwise estimators |
 | $\bar x^{(ij)}_i$ | Mean of asset $i$ over the overlap $O_{ij}$ | Per period |
 | $m_t$, $e_t$ | EWM mean through $t$; one-step forecast error $x_t-m_{t-1}$ | Per period |
-| $c_N$ | Rescaling of the demeaned EWM covariance, $(1+\lambda)/2=N/(N+1)$ | Dimensionless; one with `demean=False` |
+| $c_N$ | Historical rescaling through 6.5.0 of the demeaned EWM covariance, $(1+\lambda)/2=N/(N+1)$ | Dimensionless; one with `demean=False` |
 | $S_t$ | Uncentred EWM second-moment matrix | Squared return units per period |
 | $K$ | Number of returns since the zero seed | Warm-up count |
 | $\mathcal{T}_{\mathrm{reb}}$ | Rebalancing dates on the return grid | Dates |
@@ -229,27 +229,19 @@ this section states how the function uses them.
    followed by a catch-up return. When prices are actually resampled, the sampler forward-fills
    prices before selecting the last price on or before each grid date and fills sampled gaps.
    Repeated filled prices then give a zero return; no price is filled before the first observed price.
-2. **Demeaning.** With `demean=True`, the residual is the one-step forecast error
-   $e_t=x_t-m_{t-1}$ against the EWM mean of the previous date,
-   $m_t=\lambda m_{t-1}+(1-\lambda)x_t$, with $\lambda=1-2/(N+1)$ and $N$ = `span` in units of
-   `returns_freq`. The mean starts from zero (`InitType.ZERO`): before an asset's first return
-   nothing is known about its mean, so its first residual is its first return, whether its
-   returns start on the first row or later. With `demean=False`, $e_t=x_t$: the second moment
-   about zero.
-3. **Recursion.** Starting from $\hat\Sigma_0=0$,
-
-   $$
-   \hat\Sigma_t=\lambda\hat\Sigma_{t-1}+(1-\lambda)\,c_N\,e_te_t^{\top},
-   \qquad
-   c_N=\frac{1+\lambda}{2}=\frac{N}{N+1}\ \text{if demeaned},\quad c_N=1\ \text{otherwise},
-   $$
-
-   with `NanBackfill.ZERO_FILL`: an entry whose update is not finite, because either asset is
-   missing at $t$, is reset to zero.
-4. **Availability.** An asset has no estimate before its first return, so its row and column are
-   NaN on those dates, and not zero. With `warmup_period` $=k$ they stay NaN for its first $k$
-   returns as well, counted from its own first return, so an asset enters with at least $k+1$
-   returns. The default `None` masks only the dates before the first return.
+2. **Demeaning.** With `demean=True` and span $N$, each observed return through
+   the estimation date $t$ has weight $w_s=\lambda^{t-s}$, with $\lambda=1-2/(N+1)$.
+   In column $i$, sum the available weights and squared weights to obtain $W_i$
+   and $Q_i$. Centre every observed return at its column's current weighted mean.
+3. **Covariance.** Put $d_i=W_i-Q_i/W_i$. The observed entries of the scaled panel
+   are $Z_{si}=\sqrt{w_s/d_i}(x_{si}-\bar x_{i,t})$. Missing entries are zero.
+   On available columns $\hat\Sigma_t=Z^{\top}Z$, a positive semidefinite matrix
+   whose diagonal agrees with pandas even with gaps. With `demean=False` the
+   original zero-seeded recursion on outer products remains in use, and missing
+   observations reset the affected entries.
+4. **Availability.** The adjusted estimator needs two observed returns per asset.
+   Raw moments need one. An integer `warmup_period` of $k$ also masks the first
+   $k$ observations of each asset. The unavailable row and column stay NaN.
 5. **Sampling and annualisation.** The function returns a dictionary from each date in
    $\mathcal{T}_{\mathrm{reb}}$ to $\mathrm{af}\,\hat\Sigma_t$. A rebalancing date is the first
    return date on or after each scheduled `rebalancing_freq` date
@@ -258,17 +250,12 @@ this section states how the function uses them.
    `qis.infer_annualisation_factor_from_df` on the return grid, 52 for `W-WED`; an irregular grid
    falls back to 252 with a warning. `apply_an_factor=False` returns per-period matrices.
 
-The option `is_apply_vol_normalised_returns=True` rebuilds the matrix as
-$\operatorname{diag}(\tilde\sigma_t)\,\tilde\rho_t\operatorname{diag}(\tilde\sigma_t)$, where
-$\tilde\sigma_t$ is the EWM volatility of $\sqrt{c_N}\,e_t$ and $\tilde\rho_t$ the EWM correlation
-of $e_{i,t}/\tilde\sigma_{i,t}$. That volatility recursion is seeded, point in time, with each
-asset's first squared input (`InitType.X0`), so an asset's first variance is $c_N e_{i,1}^2$,
-without the factor $1-\lambda$ of the direct recursion. Both estimators give NaN before an
-asset's first return and a finite, PSD matrix from it onwards; `warmup_period` masks both
-alike. Until the handbook follow-up the volatility seed was the full-sample mean of the squared
-input, a look-ahead. In qis 5.31.0 before this follow-up the demeaning mean was seeded with the
-first return, so the first residual was zero, and the vol-normalised entries of an asset were NaN
-on its first return date while the direct ones were zero before it.
+With `is_apply_vol_normalised_returns=True` the adjusted estimator combines
+the same marginal volatilities with the historical correlation of normalised
+forecast errors. In this variant a reset leaves no estimated cross-correlation
+for the affected pair, so the off-diagonal entry is zero. A zero marginal
+volatility gives zero covariance with every available asset. The raw variant
+continues to seed volatility with the first squared observation.
 
 **Unavailable assets in risk calculations.** A NaN row makes $w^{\top}\hat\Sigma w$ NaN even
 at $w_i=0$, because $0\cdot\mathrm{NaN}$ is NaN. The risk functions of qis
@@ -278,12 +265,17 @@ variance is NaN as unavailable: with zero weight in every vector of the calculat
 ignored, and the result equals that of the available block; with a nonzero weight its risk is
 unknown and the result is NaN. Its own benchmark-beta loading is NaN.
 
+**Historical comparison through 6.5.0.** The identities below explain the
+earlier rolling estimate. It started the mean at zero and updated a zero-seeded
+covariance with $c_N e_t e_t^{\top}$ for forecast errors $e_t=x_t-m_{t-1}$
+and $c_N=N/(N+1)$. The current estimator uses the weighted panel above.
+
 **Identity (the EWM mean includes the current return).**
 $x_t-m_t=\lambda\,(x_t-m_{t-1})$.
 
 **Proof.** Substitute $m_t=\lambda m_{t-1}+(1-\lambda)x_t$ into $x_t-m_t$. $\square$
 
-The implementation forms $e_t$ from `qis.compute_ewm` through this identity, as
+The earlier implementation formed $e_t$ from `qis.compute_ewm` through this identity, as
 $(x_t-m_t)/\lambda$. The demeaning is point in time: $e_t$ uses only returns dated at or before
 $t$.
 
@@ -308,7 +300,7 @@ The term $\Sigma/N$ is the sampling variance of the EWM mean, which the forecast
 top of the return's own variance; $c_N$ removes it. In qis 5.30.3 and earlier the residual was
 $x_t-m_t$ without rescaling. By the identity its expected outer product is
 $\frac{2\lambda^2}{1+\lambda}\Sigma$, which is $0.944\,\Sigma$ at $N=52$: variances were 5.6% and
-volatilities 2.9% low. The current output is the former one multiplied by
+volatilities 2.9% low. The 6.5.0 long-run level was the former one multiplied by
 $(1+\lambda)/(2\lambda^2)=1.0596$ at $N=52$; correlations are unchanged.
 
 > **Insight.** Demeaning matters little at weekly frequency. Without it the bias is
@@ -346,12 +338,9 @@ until the handbook follow-up, holds those entries while the others update. Like 
 estimator it mixes entries of different ages and can lose PSD, so it is safe only on gap-free
 input.
 
-> **Pitfall.** Without a `time_period`, `estimate_rolling_ewma_covar` returns a matrix for every
-> rebalancing date from the first one, and the recursion starts from zero. With the default span
-> of 52 weeks the warm-up factor $1-\lambda^{K}$ is 0.37 after one quarter and 0.86 after one
-> year. Pass a `time_period` that starts at least two spans after the first price (factor 0.98),
-> or `warmup_period=2 * span`, which applies the same rule to each asset from its own first
-> return and so also covers late starters.
+> **Pitfall.** The factor $1-\lambda^K$ describes a zero-seeded second moment.
+> It does not apply to the adjusted estimator. A short history still makes the
+> estimate uncertain. Use `warmup_period` to require more observations per asset.
 
 ### Uncentred EWM correlations
 
@@ -713,16 +702,13 @@ np.testing.assert_allclose(x[1:] - m[1:], lam * (x[1:] - m[:-1]), atol=1e-15)
 assert qis.infer_annualisation_factor_from_df(returns) == 52.0
 ```
 
-`estimate_rolling_ewma_covar` returns 23 matrices, from 2015-04-01 to 2020-09-30: each is dated on
-the first Wednesday on or after a quarter end, such as 2016-01-06 for the 2015 year end. Each
-equals 52 times the direct recursion on the forecast errors, scaled by $c_N=52/53$, at its date.
-The mean starts from zero, so the first forecast error is the first return. On 2020-09-30 the
-annualised volatilities are 18.1%, 5.7% and 14.1%, which is $\sqrt{1.0596}$ times the 17.6%,
-5.5% and 13.7% of the former residual $x_t-m_t$ with the mean seeded at the first return: by then
-both means have forgotten their seeds, and the variances differ by the factor $1.0596$ to five
-digits. On 2015-04-01, after only 12 returns, the volatilities are 9.5%, 3.4% and 4.6%: the
-warm-up factor $1-\lambda^{12}=0.37$ at work. A `time_period` from 2017 to 2018 keeps the eight
-quarterly dates inside it.
+`estimate_rolling_ewma_covar` returns 23 matrices between 2015-04-01 and 2020-09-30.
+Each is dated on the first Wednesday on or after quarter end. At the first date,
+12 weekly returns give annualised volatilities of 15.8%, 5.7% and 7.3%. The 6.5.0
+forecast-error recursion gave 9.5%, 3.4% and 4.6%. At the last date both
+calculations give 18.1%, 5.7% and 14.1% to one decimal place. The code checks
+both dates against the adjusted pandas covariance, then compares the two
+historical estimates. A `time_period` from 2017 to 2018 keeps eight dates.
 
 ```python
 covars = qis.estimate_rolling_ewma_covar(prices=prices, returns_freq='W-WED',
@@ -745,9 +731,10 @@ for e_t, residual in zip(errors, x - m):
     former = lam * former + (1.0 - lam) * np.outer(residual, residual)
     path.append(state)
     former_path.append(former)
+reference = returns.ewm(span=span, adjust=True).cov(bias=False)
 for date in (dates[0], dates[-1]):
-    np.testing.assert_allclose(covars[date].to_numpy(),
-                               52.0 * path[returns.index.get_loc(date)], rtol=1e-12)
+    np.testing.assert_allclose(covars[date].to_numpy(), 52.0 * reference.loc[date].to_numpy(),
+                               rtol=1e-12, atol=1e-15)
 last = returns.index.get_loc(dates[-1])
 np.testing.assert_allclose(np.diag(path[last]) / np.diag(former_path[last]),
                            (1 + lam) / (2 * lam ** 2), rtol=1e-5)
@@ -757,7 +744,8 @@ np.testing.assert_allclose(np.sqrt(52.0 * np.diag(former_path[last])), [0.176, 0
                            atol=5e-4)
 assert returns.index.get_loc(dates[0]) == 11
 assert abs(1.0 - lam ** 12 - 0.37) < 1e-3
-np.testing.assert_allclose(np.sqrt(np.diag(covars[dates[0]])), [0.095, 0.034, 0.046], atol=5e-4)
+np.testing.assert_allclose(np.sqrt(52.0 * np.diag(path[11])), [0.095, 0.034, 0.046], atol=5e-4)
+np.testing.assert_allclose(np.sqrt(np.diag(covars[dates[0]])), [0.158, 0.057, 0.073], atol=5e-4)
 
 window = qis.estimate_rolling_ewma_covar(prices=prices, span=span,
                                          time_period=qis.TimePeriod('2017-01-01', '2018-12-31'))
@@ -865,7 +853,7 @@ assert abs(residual_share - 0.573) < 5e-4 and np.sum(nu_all > scaled_edges[1]) =
 | Common-sample or pairwise covariance | $\hat\Sigma$, or $\hat\Sigma^{\mathrm{pair}}$ with NaN | `qis.compute_masked_covar_corr(data, is_covar=True, bias=False)` |
 | Common-sample or pairwise correlation | $\rho$, or $\hat\rho^{\mathrm{pair}}$ with NaN | `qis.compute_masked_covar_corr(data, is_covar=False)` |
 | Pearson correlation of matching columns | Centred, full sample | `qis.compute_path_corr(a1, a2)` |
-| Rolling EWM covariance | $\mathrm{af}\,\hat\Sigma_t$ on $\mathcal{T}_{\mathrm{reb}}$, forecast errors $e_t$ scaled by $c_N$; NaN before each asset's first return | `qis.estimate_rolling_ewma_covar(prices, time_period, returns_freq, rebalancing_freq, span, is_apply_vol_normalised_returns, demean, apply_an_factor, warmup_period)` |
+| Rolling EWM covariance | $\mathrm{af}\,\hat\Sigma_t$ on $\mathcal{T}_{\mathrm{reb}}$, current weighted means and two returns per asset by default | `qis.estimate_rolling_ewma_covar(prices, time_period, returns_freq, rebalancing_freq, span, is_apply_vol_normalised_returns, demean, apply_an_factor, warmup_period)` |
 | Uncentred EWM correlation paths | $\rho^{\mathrm{u}}_{ij,t}$ per pair | `qis.compute_ewm_corr_df(df, corr_matrix_output, span, ewm_lambda, init_value, init_type)`, `qis.CorrMatrixOutput` |
 | One uncentred EWM correlation path | $\rho^{\mathrm{u}}_{21,t}$ | `qis.compute_ewm_corr_single(returns, ewm_lambda, span, time_period)` |
 | Uncentred cosine similarity to a pivot | $\operatorname{cs}_k$ | `qis.corr_to_pivot_row(pivot, data, is_normalized=True, vol_scalers=None)` |
@@ -919,12 +907,11 @@ API reference:
 - A pairwise-complete matrix is not guaranteed PSD. On ragged data its correlation output is not
   the normalised covariance output, because the covariance diagonal uses each series' full
   history and the correlation uses overlap variances. Check the spectrum before optimising.
-- The EWM covariance starts from zero, and when demeaned it is rescaled by $c_N$ to be unbiased
-  for iid returns. Both factors cancel in correlations of assets with a common start; a late
-  starter's correlations are biased towards zero until $\lambda^{K}$ is small. Before an asset's
-  first return, and for `warmup_period` returns after it, its row and column are NaN; the qis
-  risk functions ignore it at zero weight and return NaN when it is held, but a consumer outside
-  qis must handle the NaN itself.
+- The default EWM estimate uses the observed weights with a separate divisor per
+  column. Its row and column stay missing until the second observation and the
+  end of any longer warm-up. Ignore unavailable assets only at zero weight.
+  Where availability differs, a common positive semidefinite matrix generally
+  gives a different result from deleting missing observations pair by pair.
 - On return panels with gaps, `compute_ewm_corr_df` and `compute_data_pca_r2` treat a missing
   return as a zero return, which keeps every matrix PSD but pulls the correlations of an asset
   with gaps towards zero, and those of a delisted asset decay to zero. Under `NanBackfill.FFILL`,

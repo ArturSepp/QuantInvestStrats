@@ -52,7 +52,7 @@ def time_comp_with_pandas_ewm(span: int = 31) -> None:
 
 def vol_comp_with_pandas_ewm(span: int = 31) -> None:
     df = get_test_data(n1=10000, n2=1)
-    vol_pd = df.ewm(span=span, adjust=False).std()
+    vol_pd = df.ewm(span=span, adjust=True).std(bias=False)
     vol_ewm1 = qm.compute_ewm_vol(data=df, span=span, mean_adj_type=qm.MeanAdjType.NONE)
     vol_ewm2 = qm.compute_ewm_vol(data=df, span=span, mean_adj_type=qm.MeanAdjType.EWMA)
     joint = pd.concat([vol_pd.iloc[:, 0].rename('Pandas std'),

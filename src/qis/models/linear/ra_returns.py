@@ -95,10 +95,10 @@ def compute_ra_returns(returns: Union[pd.Series, pd.DataFrame],
             that already contains it
 
     Returns:
-        the triple ``(ra_returns, weights, ewm_vol)``: the scaled returns, the weights
-        ``vol_target / ewm_vol`` already lagged by ``weight_lag`` (dated at the return they
-        scale), and the unlagged per-period EWM volatility. The target weight to execute at t is
-        ``vol_target / ewm_vol`` at t, not the lagged ``weights``
+        Scaled returns, lagged target weights and unlagged volatility. Under EWMA
+        adjustment the first two use the historical scale of contemporaneous
+        deviations. The reported volatility uses the current weighted mean and
+        W - Q/W, so its reciprocal need not reproduce the trading weights.
     """
     if span is not None:
         ewm_lambda = 1.0-2.0/(span+1.0)
@@ -106,16 +106,16 @@ def compute_ra_returns(returns: Union[pd.Series, pd.DataFrame],
     if vol_target is None:  # non-dimensional unit target: output in units of risk
         vol_target = 1.0
 
-    ewm_vol = ewm.compute_ewm_vol(data=returns,
-                                  ewm_lambda=ewm_lambda,
-                                  mean_adj_type=mean_adj_type,
-                                  init_value=init_value,
-                                  vol_floor_quantile=vol_floor_quantile,
-                                  vol_floor_quantile_roll_period=vol_floor_quantile_roll_period,
-                                  warmup_period=warmup_period,
-                                  annualize=False)  # per-period vol: vol_target is per period
-
-    weights = npo.to_finite_reciprocal(data=ewm_vol, fill_value=np.nan, is_gt_zero=True)
+    options = dict(ewm_lambda=ewm_lambda, init_value=init_value,
+                   vol_floor_quantile=vol_floor_quantile,
+                   vol_floor_quantile_roll_period=vol_floor_quantile_roll_period,
+                   warmup_period=warmup_period, annualize=False)
+    ewm_vol = ewm.compute_ewm_vol(data=returns, mean_adj_type=mean_adj_type, **options)
+    scale = ewm_vol
+    if mean_adj_type == ewm.MeanAdjType.EWMA:
+        centred = ewm.compute_rolling_mean_adj(data=returns, ewm_lambda=ewm_lambda)
+        scale = ewm.compute_ewm_vol(data=centred, mean_adj_type=ewm.MeanAdjType.NONE, **options)
+    weights = npo.to_finite_reciprocal(data=scale, fill_value=np.nan, is_gt_zero=True)
     weights = weights.multiply(vol_target)
     if weight_lag is not None:
         weights = weights.shift(weight_lag)
