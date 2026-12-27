@@ -7,6 +7,14 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- `compute_ewm_covar` and `compute_ewm_covar_tensor` accept
+  `mean_adj_type=MeanAdjType.EWMA`. They centre on each date's weighted means and
+  correct for estimated means using the observed weights. On ragged panels the diagonal
+  matches pandas and the available covariance block is positive semidefinite.
+  The default `MeanAdjType.NONE` preserves the seeded second moments.
+
 ### Removed
 
 - Removed `compute_beta_reuse_ic` and `compute_cross_fit_ic` from

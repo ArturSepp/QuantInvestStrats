@@ -1,7 +1,7 @@
 """
 the exponentially weighted moving-average engine: one recursion, and everything built on it.
 
-Every estimator here is the same recursion,
+The raw moments use the recursion
 
     s_t = (1 - λ) x_t + λ s_{t-1}
 
@@ -10,6 +10,11 @@ for a covariance or a beta. Decay is given as ``ewm_lambda`` or as ``span``, whi
 through λ = 1 - 2/(span + 1). That is the pandas span-to-decay mapping, but the recursion is
 run unadjusted, so it matches ``.ewm(span=..., adjust=False)`` and not the ``.ewm()`` default.
 The column-wise path takes a vector decay, one per column; the covariance kernels take a scalar.
+
+With mean adjustment EWMA, variance and covariance instead use the actual weights at each
+date, a common current mean per column and the divisor W - Q/W. There is no seed. Missing
+observations age past weights without contributing a value. The policies below describe
+the raw recursion.
 
 The seed is the state before a column's first finite observation, s_{t0-1}, and every finite
 observation, the first included, updates it. Rows before the first observation are NaN.
@@ -50,6 +55,7 @@ import warnings
 import numpy as np
 import pandas as pd
 from numba import njit
+from numba.core.errors import TypingError
 from typing import Union, Tuple, Optional
 from enum import Enum
 
@@ -216,7 +222,9 @@ class MeanAdjType(Enum):
         INSAMPLE: subtract the full-sample mean. Uses the whole sample at every date, so it is
             forward-looking and belongs only in descriptive output
         EXPANDING: subtract the expanding mean up to each date. Point-in-time
-        EWMA: subtract the EWM mean at the same span. Point-in-time, and tracks a drifting mean
+        EWMA: for variance and covariance, centre all observations at the estimation
+            date's weighted mean and divide by W - Q/W, where W and Q sum the weights and
+            their squares. A centred series instead subtracts each row's own EWM mean.
     """
     NONE = 1
     INSAMPLE = 2
@@ -630,13 +638,16 @@ def compute_ewm_long_short(a: np.ndarray,
         short_lambda = 1.0 - 2.0 / (short_span + 1.0)
         short_lambda2 = np.square(short_lambda)
         long_lambda2 = np.square(long_lambda)
-        covar = np.sqrt(1.0 / (1.0 - long_lambda2) + 1.0 / (1.0 - short_lambda2) - 2.0 / (1.0 - long_lambda * short_lambda))
+        covar = np.sqrt(1.0 / (1.0 - long_lambda2) + 1.0 / (1.0 - short_lambda2)
+                        - 2.0 / (1.0 - long_lambda * short_lambda))
         weight_long = 1.0 / (np.sqrt(1.0 - long_lambda2) * covar)
         weight_short = 1.0 / (np.sqrt(1.0 - short_lambda2) * covar)
         load_long = np.sqrt((1.0 + long_lambda) / (1.0 - long_lambda))
         load_short = np.sqrt((1.0 + short_lambda) / (1.0 - short_lambda))
-        long_signal = weight_long * load_long * ewm_recursion(a=a, ewm_lambda=long_lambda, init_value=init_value)
-        short_signal = weight_short * load_short * ewm_recursion(a=a, ewm_lambda=short_lambda, init_value=init_value)
+        long_signal = weight_long * load_long * ewm_recursion(
+            a=a, ewm_lambda=long_lambda, init_value=init_value)
+        short_signal = weight_short * load_short * ewm_recursion(
+            a=a, ewm_lambda=short_lambda, init_value=init_value)
         ls_filter = long_signal - short_signal
 
     else:
@@ -721,6 +732,101 @@ def _covar_update(last_covar: np.ndarray,
     return np.where(is_updated, covar, fill_value), is_updated
 
 
+@_njit_cached
+def _raw_covariance_decay(span, ewm_lambda):
+    """Preserve the raw dispatcher's rejection of incompatible span and decay ranks."""
+    if span is None:
+        _validate_ewm_parameter(value=ewm_lambda, is_span=False)
+        return np.asarray(ewm_lambda).flatten()
+    # Both modes share a compiled signature. Keep the old raw type boundary here
+    # so adjusted calls can still report invalid spans with a domain ValueError.
+    if np.asarray(span).ndim != np.asarray(ewm_lambda).ndim:
+        raise TypingError("Cannot unify scalar and vector covariance smoothing parameters")
+    _validate_ewm_parameter(value=span, is_span=True)
+    return np.asarray(1.0 - 2.0 / (span + 1.0)).flatten()
+
+
+@_njit_cached
+def _covariance_decay(span, ewm_lambda):
+    """Select a single decay for the common calendar of the adjusted covariance."""
+    if span is not None:
+        _validate_ewm_parameter(span, True)
+        if np.asarray(span).size != 1:
+            raise ValueError("adjusted covariance requires one common span")
+        decay = 1.0 - 2.0 / (np.asarray(span).item() + 1.0)
+    else:
+        _validate_ewm_parameter(ewm_lambda, False)
+        if np.asarray(ewm_lambda).size != 1:
+            raise ValueError("adjusted covariance requires one common decay")
+        decay = np.asarray(ewm_lambda).item()
+    if not 0.0 < decay < 1.0:
+        raise ValueError("adjusted covariance requires span > 1 and 0 < decay < 1")
+    return decay
+
+
+@_njit_cached
+def _adjusted_covariance(a: np.ndarray, decay: float, hide_gaps: bool,
+                         last_only: bool) -> np.ndarray:
+    """Update column means and the Gram matrix of zero-padded centred observations.
+
+    Store pairwise sums about the current column means for numerical stability.
+    When mean i shifts by d_i, subtract d_i times the old joint weight from
+    the joint sum of i, and translate both factors in the product sum.
+    """
+    t, n = a.shape
+    out = np.full((1 if last_only else t, n, n), np.nan)
+    weight = np.zeros(n)
+    squared = np.zeros(n)
+    count = np.zeros(n, dtype=np.int64)
+    origin = np.zeros(n)
+    mean = np.zeros(n)
+    shift = np.empty(n)
+    residual = np.empty(n)
+    scale = np.empty(n)
+    joint = np.zeros((n, n))
+    sums = np.zeros((n, n))
+    gram = np.zeros((n, n))
+    for k in range(t):
+        for i in range(n):
+            seen = np.isfinite(a[k, i])
+            weight[i] = decay * weight[i] + seen
+            squared[i] = decay * decay * squared[i] + seen
+            shift[i] = 0.0
+            residual[i] = 0.0
+            scale[i] = np.nan
+            if seen:
+                # Express each column relative to its first value to retain small shifts.
+                if count[i] == 0:
+                    origin[i] = a[k, i]
+                count[i] += 1
+                delta = (a[k, i] - origin[i]) - mean[i]
+                shift[i] = delta / weight[i]
+                mean[i] += shift[i]
+                residual[i] = delta - shift[i]
+            if count[i] >= 2 and weight[i] > 0.0 and (seen or not hide_gaps):
+                divisor = weight[i] - squared[i] / weight[i]
+                if divisor > 0.0:
+                    scale[i] = 1.0 / np.sqrt(divisor)
+
+        row = 0 if last_only else k
+        for i in range(n):
+            for j in range(i + 1):
+                both = np.isfinite(a[k, i]) and np.isfinite(a[k, j])
+                w = joint[i, j]
+                si, sj = sums[i, j], sums[j, i]
+                di, dj = shift[i], shift[j]
+                g = gram[i, j] - di * sj - dj * si + di * dj * w
+                gram[i, j] = decay * g + residual[i] * residual[j]
+                sums[i, j] = decay * (si - di * w) + (residual[i] if both else 0.0)
+                sums[j, i] = decay * (sj - dj * w) + (residual[j] if both else 0.0)
+                joint[i, j] = decay * w + both
+                if not last_only or k == t - 1:
+                    value = gram[i, j] * scale[i] * scale[j]
+                    out[row, i, j] = value
+                    out[row, j, i] = value
+    return out
+
+
 @njit
 def compute_ewm_covar(a: np.ndarray,
                       b: np.ndarray = None,
@@ -728,7 +834,8 @@ def compute_ewm_covar(a: np.ndarray,
                       ewm_lambda: float = 0.94,
                       covar0: np.ndarray = None,
                       is_corr: bool = False,
-                      nan_backfill: NanBackfill = NanBackfill.DEFLATED_FFILL
+                      nan_backfill: NanBackfill = NanBackfill.DEFLATED_FFILL,
+                      mean_adj_type: MeanAdjType = MeanAdjType.NONE
                       ) -> np.ndarray:
     """
     exponentially weighted covariance matrix at the final observation.
@@ -751,24 +858,36 @@ def compute_ewm_covar(a: np.ndarray,
             zero observation and keeps the matrix positive semidefinite; ``FFILL`` does not
             when the gaps differ across assets. ``NAN_FILL`` reports NaN at the entries of the
             assets missing on the last row
+        mean_adj_type: NONE runs the seeded recursion above. EWMA uses the observations
+            directly, with one decay, no seed or second panel and divisor W - Q/W per
+            column. Gaps age the weights for every policy. Only NAN_FILL also hides
+            the missing column and row. Two observations are required per column.
 
     Returns:
         covariance matrix, shape (n, n)
 
     Raises:
         ValueError: if the selected span or decay is outside the stable EWM domain, or ``b`` is
-            given with a shape different from ``a``
+            given with a shape different from ``a``. Only NONE and EWMA are supported.
+            EWMA rejects b, covar0, multiple decays and span one.
     """
+    if mean_adj_type != MeanAdjType.NONE:
+        if mean_adj_type != MeanAdjType.EWMA or b is not None or covar0 is not None:
+            raise ValueError("adjusted covariance requires EWMA, no b and no covar0")
+        decay = _covariance_decay(span, ewm_lambda)
+        if a.ndim == 1:
+            return np.full((a.size, a.size), np.nan)
+        adjusted = _adjusted_covariance(a, decay, nan_backfill == NanBackfill.NAN_FILL, True)[0]
+        if is_corr:
+            return npo._covar_to_corr_array(adjusted)[0]
+        return adjusted
+
     if b is None:
         b = a
     elif a.shape != b.shape:
         raise ValueError("a and b must have the same shape")
 
-    if span is not None:
-        _validate_ewm_parameter(value=span, is_span=True)
-        ewm_lambda = 1.0 - 2.0 / (span + 1.0)
-    else:
-        _validate_ewm_parameter(value=ewm_lambda, is_span=False)
+    ewm_lambda = _raw_covariance_decay(span, ewm_lambda)
 
     if a.ndim == 1:  # ndarry
         n = a.shape[0]
@@ -865,7 +984,8 @@ def compute_ewm_covar_tensor(a: np.ndarray,
                              ewm_lambda: float = 0.94,
                              covar0: np.ndarray = None,
                              is_corr: bool = False,
-                             nan_backfill: NanBackfill = NanBackfill.DEFLATED_FFILL
+                             nan_backfill: NanBackfill = NanBackfill.DEFLATED_FFILL,
+                             mean_adj_type: MeanAdjType = MeanAdjType.NONE
                              ) -> np.ndarray:
     """
     exponentially weighted covariance matrix at every date, as a 3-d tensor.
@@ -884,19 +1004,33 @@ def compute_ewm_covar_tensor(a: np.ndarray,
             ``DEFLATED_FFILL`` treats it as a zero observation and keeps every matrix positive
             semidefinite; ``FFILL`` can break that when gaps differ across assets.
             ``NAN_FILL`` reports NaN at the entries of the assets missing on that row
+        mean_adj_type: NONE uses the raw recursion. EWMA centres on the current weighted
+            means without a seed and scales the Gram matrix by the inverse square roots
+            of the column divisors W - Q/W. Until two observations, the corresponding
+            row and column are NaN. Gaps only age weights for all policies. NAN_FILL
+            additionally masks the missing rows and columns on each affected date.
 
     Returns:
         covariance tensor, shape (t, n, n), one matrix per observation date
 
     Raises:
         ValueError: if the selected span or decay is outside the stable EWM domain, or ``a`` is
-            not 2-d
+            not 2-d. Only NONE and EWMA are supported. EWMA rejects covar0,
+            multiple decays and span one.
     """
-    if span is not None:
-        _validate_ewm_parameter(value=span, is_span=True)
-        ewm_lambda = 1.0 - 2.0 / (span + 1.0)
-    else:
-        _validate_ewm_parameter(value=ewm_lambda, is_span=False)
+    if mean_adj_type != MeanAdjType.NONE:
+        if mean_adj_type != MeanAdjType.EWMA or covar0 is not None:
+            raise ValueError("adjusted covariance requires EWMA and no covar0")
+        if a.ndim != 2:
+            raise ValueError("only 2-d arrays are supported")
+        decay = _covariance_decay(span, ewm_lambda)
+        path = _adjusted_covariance(a, decay, nan_backfill == NanBackfill.NAN_FILL, False)
+        if is_corr:
+            for k in range(path.shape[0]):
+                path[k] = npo._covar_to_corr_array(path[k])[0]
+        return path
+
+    ewm_lambda = _raw_covariance_decay(span, ewm_lambda)
 
     if not a.ndim == 2:
         raise ValueError("only 2-d arrays are supported")
@@ -1643,7 +1777,11 @@ def compute_rolling_mean_adj(data: Union[pd.DataFrame, pd.Series, np.ndarray],
                              nan_backfill: NanBackfill = NanBackfill.FFILL
                              ) -> Union[pd.DataFrame, pd.Series, np.ndarray]:
     """
-    observations minus their mean path under ``mean_adj_type``; see :func:`compute_roll_mean`.
+    Return a centred series by subtracting each row’s own mean from :func:`compute_roll_mean`.
+
+    For independent observations and EWMA span N, the long-run second moment of this
+    series is (N-1)^2/(N(N+1)) times the population variance. For variance estimation,
+    pass the original observations to the estimator with `MeanAdjType.EWMA`.
 
     Args:
         data: observations, time along the first axis
@@ -2262,7 +2400,8 @@ def ewm_vol_assymetric_np(returns: np.ndarray,
     returns2 = np.square(returns)
     return2_m = np.where(np.less(returns, 0.0), returns2, np.nan)
     return2_p = np.where(np.greater(returns, 0.0), returns2, np.nan)
-    ewm_m[0], ewm_p[0] = np.mean(return2_m[~np.isnan(return2_m)], axis=0), np.mean(return2_p[~np.isnan(return2_p)], axis=0)
+    ewm_m[0], ewm_p[0] = (np.mean(return2_m[~np.isnan(return2_m)], axis=0),
+                          np.mean(return2_p[~np.isnan(return2_p)], axis=0))
     ewm_m0 = ewm_m[0]
     ewm_p0 = ewm_p[0]
 
