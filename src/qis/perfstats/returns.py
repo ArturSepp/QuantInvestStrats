@@ -452,6 +452,9 @@ def compute_pa_return(prices: Union[pd.DataFrame, pd.Series],
                       ) -> Union[np.ndarray, float]:
     """Compute annualized (per annum) return with geometric compounding.
 
+    Each column's window runs from the first calendar date through its last observed
+    price. Trailing missing marks add no time. Repeated observed prices do.
+
     Args:
         prices: Price time series. Valid uniquely dated histories are interpreted chronologically
         annualize_less_1y: If True, annualize periods <1 year linearly;
@@ -460,6 +463,27 @@ def compute_pa_return(prices: Union[pd.DataFrame, pd.Series],
     Returns:
         Array of annualized returns for DataFrame, float for Series
     """
+    prices = _chronological_prices(prices)
+    # Keep the vectorized path when every asset has a mark on the final date.
+    if not prices.empty:
+        if isinstance(prices, pd.DataFrame) and prices.iloc[-1].isna().any():
+            return np.array([
+                compute_pa_return(series, annualize_less_1y=annualize_less_1y)
+                for _, series in prices.items()
+            ], dtype=float)
+        if isinstance(prices, pd.Series) and pd.isna(prices.iloc[-1]):
+            observed = np.flatnonzero(prices.notna().to_numpy())
+            if observed.size < 2:
+                return np.nan
+            prices = prices.iloc[:observed[-1] + 1]
+
+    return _compute_pa_return_on_grid(prices, annualize_less_1y=annualize_less_1y)
+
+
+def _compute_pa_return_on_grid(prices: Union[pd.DataFrame, pd.Series],
+                               annualize_less_1y: bool = False
+                               ) -> Union[np.ndarray, float]:
+    """Annualize over the full supplied calendar, shared across all columns."""
     total_return = compute_total_return(prices=prices)
     num_years = compute_num_years(prices=prices)
 
@@ -893,8 +917,9 @@ def adjust_component_navs_to_portfolio(portfolio_nav: pd.Series,
     Returns:
         DataFrame of rescaled component NAVs, same columns as input.
     """
-    portfolio_pa = compute_pa_return(prices=portfolio_nav)
-    components_pa = compute_pa_return(prices=component_navs)
+    # The adjustment factor compares all contributions over the same reporting horizon.
+    portfolio_pa = _compute_pa_return_on_grid(prices=portfolio_nav)
+    components_pa = _compute_pa_return_on_grid(prices=component_navs)
     n = len(component_navs.columns)
     component_navs_adj = component_navs.copy()
 

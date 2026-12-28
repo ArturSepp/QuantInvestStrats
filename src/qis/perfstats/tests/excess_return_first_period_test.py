@@ -64,6 +64,40 @@ def test_pa_excess_return_ends_at_each_columns_last_observation() -> None:
     np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-14)
 
 
+def test_pa_return_ignores_missing_tail_but_counts_observed_zeros() -> None:
+    """A missing calendar tail must not dilute an observed gain, even in a mixed panel."""
+    dates = pd.date_range('2019-12-31', periods=4, freq='YE')
+    returns = pd.DataFrame(
+        {'missing': [0.0, 0.25, np.nan, np.nan], 'flat': [0.0, 0.25, 0.0, 0.0]}, index=dates
+    )
+    nav = qis.returns_to_nav(returns)
+    expected = [1.25 ** (365.25 / 366) - 1, 1.25 ** (365.25 / 1096) - 1]
+    actual = qis.compute_pa_return(nav)
+    np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-14)
+    excess = compute_pa_excess_compounded_returns(returns, pd.Series(0.0, index=dates))
+    np.testing.assert_allclose(actual, excess, rtol=0.0, atol=1e-14)
+
+
+@pytest.mark.parametrize('annualize', [False, True])
+def test_pa_return_short_history_with_missing_tail(annualize: bool) -> None:
+    """Only 91 days elapsed between marks, even when the calendar spans two years."""
+    dates = pd.to_datetime(['2020-01-01', '2020-04-01', '2022-01-01'])
+    returns = pd.Series([0.0, 0.10, None], index=dates, dtype='Float64')
+    nav = qis.returns_to_nav(returns)
+    original = nav.copy()
+    expected = 0.10 * 365.25 / 91 if annualize else 0.10
+    for series in (nav, nav.iloc[[2, 0, 1]]):
+        assert qis.compute_pa_return(series, annualize) == pytest.approx(expected)
+    pd.testing.assert_series_equal(nav, original)
+
+
+def test_pa_return_missing_tail_without_a_second_mark() -> None:
+    """A single initial mark followed by a missing tail has no measurable return."""
+    dates = pd.date_range('2019-12-31', periods=3, freq='YE')
+    nav = pd.DataFrame({'one': [1.0, np.nan, np.nan], 'none': [np.nan] * 3}, index=dates)
+    assert np.isnan(qis.compute_pa_return(nav)).all()
+
+
 def test_pa_excess_return_keeps_missing_cutoff_on_shuffled_dates() -> None:
     """A missing final date still bounds the inclusive cutoff on a non-monotonic index."""
     dates = pd.date_range('2020-12-31', periods=5, freq='YE')
