@@ -518,3 +518,28 @@ def test_publication_validates_before_touching_the_destination(bundle):
     with pytest.raises(ValueError):
         publisher['publish_bundle'](output, root, manifest)
     assert not (root / 'docs').exists()
+
+
+@pytest.mark.parametrize('name', ['long_run', 'start', 'late_starter', 'regression'])
+def test_ewm_variance_exhibit(name):
+    """Regenerate each table and its numerical commentary on the published inputs."""
+    from tools.docs_analytics import ewm_variance
+
+    page = (ROOT / 'docs/ewm_variance_convention.md').read_text(encoding='utf-8')
+    producer = ewm_variance.TABLE_PRODUCERS[name]
+    rows, statements = producer()
+    caption = f'`ewm_variance.{name}`'
+    assert page.count(caption) == 1
+    table = page.split(caption, 1)[1].split('\n|', 1)[1].split('\n\n', 1)[0]
+    assert table.splitlines()[2:] == ['| ' + ' | '.join(row) + ' |' for row in rows]
+    for statement in statements:
+        assert statement in ' '.join(page.split())
+
+
+def test_ewm_variance_limits():
+    """Check the Gaussian, serial-correlation and pairwise examples in the limitations."""
+    from tools.docs_analytics import ewm_variance
+
+    page = (ROOT / 'docs/ewm_variance_convention.md').read_text(encoding='utf-8')
+    for statement in ewm_variance.limitations():
+        assert statement in ' '.join(page.split())

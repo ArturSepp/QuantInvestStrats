@@ -129,6 +129,8 @@ the [bibliography](bibliography.md).
 
 - [Exponentially weighted estimators](ewm_estimators.md): spans, half-lives, effective sample
   sizes, initialisation and EWM volatility and covariance.
+- [Exponentially weighted variance and the choice of mean](ewm_variance_convention.md)
+  explains how centring affects short histories, late starters and residual risk.
 - [Covariance, correlation and principal components](covariance_correlation_pca.md):
   estimation, masking, eigen-decomposition and the noise floor.
 - [Serial dependence and autocorrelation](serial_dependence.md): autocorrelation functions,
@@ -289,6 +291,7 @@ convexity_premium
 :caption: Part III - Estimation
 
 ewm_estimators
+ewm_variance_convention
 covariance_correlation_pca
 serial_dependence
 regression_and_hac

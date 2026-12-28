@@ -171,10 +171,10 @@ assert round(100.0 * latest.loc['Strategic', 'portfolio_var'], 2) == 17.81
 assert round(100.0 * latest.loc['Active', 'portfolio_var'], 2) == 19.95
 assert round(latest.loc['Strategic', 'var_ratio'], 3) == 0.906
 assert round(latest.loc['Active', 'var_ratio'], 3) == 1.015
-assert latest['benchmark_var'].mul(100.0).round(2).eq(19.66).all()
+assert latest['benchmark_var'].mul(100.0).round(2).eq(19.67).all()
 assert latest['ex_ante_beta'].round(3).to_dict() == {'Active': 0.997, 'Strategic': 0.897}
 assert latest['tracking_error'].mul(100.0).round(3).to_dict() == {
-    'Active': 1.572, 'Strategic': 1.405
+    'Active': 1.573, 'Strategic': 1.405
 }
 ```
 
@@ -188,8 +188,8 @@ At 31 December 2025, the computed comparison is:
 
 | Allocation | One-year 99% VaR | Benchmark VaR | VaR ratio | Ex-ante beta | Annualised TE |
 |---|---|---|---|---|---|
-| Strategic | 17.81% | 19.66% | 0.906 | 0.897 | 1.405% |
-| Active | 19.95% | 19.66% | 1.015 | 0.997 | 1.572% |
+| Strategic | 17.81% | 19.67% | 0.906 | 0.897 | 1.405% |
+| Active | 19.95% | 19.67% | 1.015 | 0.997 | 1.573% |
 
 The strategic allocation has lower modelled total risk than the benchmark. The
 active proposal has almost unit beta but slightly higher total risk, illustrating
@@ -260,8 +260,8 @@ EWMA of monthly log returns. The bootstrap uses monthly simple asset returns.
 
 | Method | Strategy VaR | Strategy ES | Benchmark VaR | Benchmark ES |
 |---|---:|---:|---:|---:|
-| Gaussian analytic | 19.91% | 22.81% | 19.62% | 22.48% |
-| Gaussian Monte Carlo | 19.95% | — | 19.78% | — |
+| Gaussian analytic | 19.91% | 22.81% | 19.63% | 22.49% |
+| Gaussian Monte Carlo | 19.95% | — | 19.79% | — |
 | Three-month circular blocks | 21.85% | 24.33% | 21.48% | 23.79% |
 
 ```python
@@ -271,7 +271,7 @@ comparison = compute_tail_comparison()
 cols = ['strategy_var', 'strategy_es', 'benchmark_var', 'benchmark_es']
 np.testing.assert_allclose(
     comparison[cols].to_numpy(dtype=float) * 100,
-    [[19.91, 22.81, 19.62, 22.48], [19.95, np.nan, 19.78, np.nan],
+    [[19.91, 22.81, 19.63, 22.49], [19.95, np.nan, 19.79, np.nan],
      [21.85, 24.33, 21.48, 23.79]], atol=.005, rtol=0, equal_nan=True)
 ```
 

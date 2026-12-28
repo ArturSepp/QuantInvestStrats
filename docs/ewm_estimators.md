@@ -309,7 +309,7 @@ the **second moment of the centred series** relative to the population variance.
 For that historical calculation, pass the output of `compute_rolling_mean_adj`
 to `compute_ewm_vol` with `MeanAdjType.NONE`. The current-mean variance above
 has expected level one under the same IID assumptions. See the
-[variance convention and impact analysis](https://github.com/ArturSepp/QuantInvestStrats/blob/main/docs/ewm_variance_convention.md).
+[variance convention and impact analysis](ewm_variance_convention.md).
 
 ### Missing observations
 

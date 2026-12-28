@@ -92,6 +92,7 @@ page. Remove the mark once it has.
 - White, H. (1980). A Heteroskedasticity-Consistent Covariance Matrix Estimator and a Direct Test for Heteroskedasticity. *Econometrica*, 48(4), 817–838. [DOI: 10.2307/1912934](https://doi.org/10.2307/1912934). [pending publisher check]
 - White, H. (2000). A Reality Check for Data Snooping. *Econometrica*, 68(5), 1097–1126. [DOI: 10.1111/1468-0262.00152](https://doi.org/10.1111/1468-0262.00152). [pending publisher check]
 - Xu, W., Hou, Y., Hung, Y. S., and Zou, Y. (2013). A comparative analysis of Spearman’s rho and Kendall’s tau in normal and contaminated normal models. *Signal Processing*, 93(1), 261–276. [DOI: 10.1016/j.sigpro.2012.08.005](https://doi.org/10.1016/j.sigpro.2012.08.005).
+- Zou, H., Hastie, T., and Tibshirani, R. (2007). On the “degrees of freedom” of the lasso. *The Annals of Statistics*, 35(5), 2173–2192. [pending publisher check]
 
 ## Portfolios, risk and breadth
 
@@ -140,6 +141,7 @@ page. Remove the mark once it has.
 
 ## Software
 
+- The pandas development team. *Windowing operations*. [Exponentially weighted window](https://pandas.pydata.org/docs/user_guide/window.html#exponentially-weighted-window).
 - Sepp, A. qis: Performance analytics, portfolio backtesting, risk analysis, and factsheet reporting in Python. [Software citation metadata](https://github.com/ArturSepp/QuantInvestStrats/blob/main/CITATION.cff).
 - Sepp, A. VanillaOptionPricers. Software. [Repository](https://github.com/ArturSepp/VanillaOptionPricers).
 - Aroussi, R., and contributors. yfinance. Software. [Download API](https://ranaroussi.github.io/yfinance/reference/api/yfinance.download.html).

@@ -935,6 +935,7 @@ API reference:
 
 - [Notation and conventions](notation_and_conventions.md)
 - [Exponentially weighted estimators](ewm_estimators.md)
+- [Exponentially weighted variance and the choice of mean](ewm_variance_convention.md)
 - [Portfolio breadth and allocation efficiency](portfolio_breadth.md)
 - [Portfolio risk and Euler contributions](risk_contributions.md)
 - [Factor risk models](factor_risk_models.md)

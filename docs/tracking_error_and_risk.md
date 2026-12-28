@@ -336,6 +336,7 @@ execution setup in [AGENTS.md](https://github.com/ArturSepp/QuantInvestStrats/bl
 ## See also
 
 - [Performance and Sharpe conventions](performance_analytics_and_sharpe.md)
+- [Exponentially weighted variance and the choice of mean](ewm_variance_convention.md)
 - [Frequency convention](frequency_convention_note.md)
 - [Portfolio backtesting](portfolio_backtesting.md)
 - {doc}`RiskModel API <api/generated/qis.RiskModel>`
