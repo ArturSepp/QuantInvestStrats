@@ -3,8 +3,8 @@
 A date on which every contribution is missing has a missing portfolio return in both functions,
 rather than a zero return in one and a missing return in the other. The NAV starts at one on
 the first row, is carried flat through an interior missing row, and ends at the last date with
-an observed contribution, as ``qis.returns_to_nav`` does for trailing missing returns. Expected
-paths are hand products.
+an observed contribution. Direct ``qis.returns_to_nav`` retains the full calendar with a missing
+final value. Expected paths are hand products.
 """
 
 import numpy as np
@@ -24,7 +24,7 @@ def _contributions() -> pd.DataFrame:
 
 
 def test_fully_missing_rows_are_missing_in_both_aggregations() -> None:
-    """The aggregate return matches to_portfolio_returns on every row."""
+    """The two NAVs agree through the last contribution and differ on the final date."""
     contributions = _contributions()
     weights = pd.DataFrame(1.0, index=_DATES, columns=contributions.columns)
     portfolio_returns = qis.to_portfolio_returns(weights=weights, returns=contributions)
@@ -36,9 +36,14 @@ def test_fully_missing_rows_are_missing_in_both_aggregations() -> None:
     pd.testing.assert_series_equal(nav, expected, check_exact=False, rtol=1e-14,
                                    check_names=False, check_freq=False)
     assert portfolio_returns.iloc[[0, 3, 5]].isna().all()
-    reference = qis.returns_to_nav(returns=portfolio_returns.fillna({_DATES[0]: 0.0}),
-                                   init_period=None)
-    pd.testing.assert_series_equal(nav, reference, check_names=False, check_freq=False)
+    reference = qis.returns_to_nav(
+        returns=portfolio_returns.fillna({_DATES[0]: 0.0}), init_period=None
+    )
+    pd.testing.assert_series_equal(
+        nav, reference.loc[: _DATES[4]], check_names=False, check_freq=False
+    )
+    pd.testing.assert_index_equal(reference.index, _DATES)
+    assert pd.isna(reference.loc[_DATES[5]])
 
 
 def test_first_row_contribution_is_discarded() -> None:

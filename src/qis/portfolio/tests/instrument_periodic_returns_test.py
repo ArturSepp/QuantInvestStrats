@@ -33,6 +33,28 @@ def test_get_instruments_periodic_returns_and_realised_attribution(dtype, freq, 
     assert prices.index.freqstr == "ME"
 
 
+def test_missing_instrument_tail_ends_attribution_and_weighted_volatility() -> None:
+    """Absent marks must end the reporting grid before they can become flat returns."""
+    dates = pd.date_range("2024-01-31", periods=6, freq="ME", name="date")
+    prices = pd.DataFrame({"Asset": [100.0, 120.0, 132.0, np.nan, np.nan, np.nan]}, index=dates)
+    portfolio = _portfolio(prices)
+    expected = pd.DataFrame({"Asset": [np.nan, 0.2, 0.1]}, index=dates[:3])
+    for freq in (None, "ME"):
+        pd.testing.assert_frame_equal(
+            portfolio.get_instruments_periodic_returns(freq=freq), expected
+        )
+        pd.testing.assert_frame_equal(
+            portfolio.get_attribution_table_by_instrument(freq=freq), expected.iloc[1:]
+        )
+
+    # A span of 13 gives each new squared return weight 1/7, with 12 periods per year.
+    vol = portfolio.compute_portfolio_vol(freq="ME", span=13)["instrument weighted vol"]
+    variance = 12 * 0.2**2 / 7
+    expected_vol = [0.0, np.sqrt(variance), np.sqrt(6 * variance / 7 + 12 * 0.1**2 / 7)]
+    np.testing.assert_allclose(vol.iloc[:3], expected_vol, rtol=1e-12)
+    assert vol.iloc[3:].isna().all()
+
+
 @pytest.mark.parametrize("dtype", ["float64", "Float64"])
 def test_get_instruments_periodic_returns_ragged_gaps_and_selected_baseline(dtype) -> None:
     dates = pd.date_range("2025-01-31", periods=5, freq="ME", name="date")
