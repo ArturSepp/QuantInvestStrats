@@ -7,6 +7,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep trailing dates with missing NAVs in pandas `returns_to_nav` results when filling
+  interior gaps, including when all assets stop reporting before the end of the grid.
+
 ## [6.6.0] - 2026-12-27
 
 ### Changed

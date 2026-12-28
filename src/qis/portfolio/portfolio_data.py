@@ -82,6 +82,7 @@ from qis.portfolio.risk.contributions import (
     fill_unavailable_unheld,
 )
 from qis.utils.annualisation import infer_annualisation_factor_from_df
+from qis.utils.df_ops import df_price_ffill_between_nans
 from qis.utils.df_str import date_to_str
 from qis.perfstats.turnover import (
     TurnoverComputationType,
@@ -988,7 +989,10 @@ class PortfolioData:
         has_chronology = (isinstance(returns.index, pd.DatetimeIndex)
                           and returns.index.is_unique and returns.index.is_monotonic_increasing)
         init_period = 0 if has_chronology and len(returns.index) > 1 else None
-        prices = ret.returns_to_nav(returns=returns, init_period=init_period)
+        # Fill within the observed history before sampling. Restoring the missing tail
+        # would let to_returns turn absent prices into flat periods.
+        nav = ret.returns_to_nav(returns=returns, init_period=init_period, ffill_between_nans=False)
+        prices = df_price_ffill_between_nans(prices=nav, method='ffill')
         returns_f = ret.to_returns(prices=prices, freq=freq)
         return returns_f
 

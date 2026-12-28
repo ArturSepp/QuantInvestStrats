@@ -210,6 +210,40 @@ def test_returns_to_nav_preserves_trailing_nans_when_filling_gaps() -> None:
     _assert_frames_close(actual_nav, expected_nav)
 
 
+@pytest.mark.parametrize('dtype', ['float64', 'Float64'])
+def test_returns_to_nav_keeps_trailing_dates(dtype: str) -> None:
+    """The last two dates remain missing even when no other asset supplies those rows."""
+    returns = pd.Series([0, 0.10, 0.20, np.nan, np.nan], index=_DATES, name='asset', dtype=dtype)
+    expected = pd.Series([1, 1.10, 1.32, np.nan, np.nan], index=_DATES, name='asset', dtype=dtype)
+    original = returns.copy()
+
+    _assert_series_close(returns_to_nav(returns, init_period=None), expected)
+    pd.testing.assert_series_equal(returns, original)
+
+
+def test_returns_to_nav_keeps_common_tail_on_monthly_grid() -> None:
+    """Carry an interior gap on the existing grid but keep the shared missing tail."""
+    dates = pd.date_range('2024-01-31', periods=5, freq='ME', tz='UTC', name='date')
+    returns = pd.DataFrame(
+        {
+            'early': [0, np.nan, 0.20, np.nan, np.nan],
+            'late': pd.array([None, 0.10, None, None, None], dtype='Float64'),
+        },
+        index=dates,
+    )
+    expected = pd.DataFrame(
+        {
+            'early': [1, 1, 1.20, np.nan, np.nan],
+            'late': pd.array([1, 1.10, None, None, None], dtype='Float64'),
+        },
+        index=dates,
+    )
+    original = returns.copy()
+
+    _assert_frames_close(returns_to_nav(returns, freq='ME'), expected)
+    pd.testing.assert_frame_equal(returns, original)
+
+
 @pytest.mark.parametrize(
     ('init_period', 'expected_valid_nav'),
     [

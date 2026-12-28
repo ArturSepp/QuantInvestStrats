@@ -645,8 +645,8 @@ def compute_pa_excess_compounded_returns(returns: Union[pd.Series, pd.DataFrame]
     """Compute annualized excess returns with geometric compounding.
 
     The excess NAV starts at one on the last date before the first period with a known excess
-    return, normally the first return date, and the per-annum return divides by the years
-    elapsed from that same date. When ``rates_data`` starts after the first return date, the
+    return, normally the first return date. Elapsed years run from that date through the last
+    known excess return in each column. When ``rates_data`` starts after the first return date, the
     periods before its first quote have no excess return; they are excluded from both the
     compounding and the elapsed years, with a warning, rather than counted as flat.
 
@@ -703,7 +703,10 @@ def _compute_pa_excess_from_known_rates(excess_returns: pd.Series,
                       UserWarning, stacklevel=3)
     window_returns = excess_returns.iloc[anchor:].copy()
     window_returns.iloc[0] = 0.0
-    prices = returns_to_nav(returns=window_returns, first_date=first_date)
+    # A missing date can still locate the cutoff on a non-monotonic index.
+    # Apply it before restricting the annualization window to observed levels.
+    nav = returns_to_nav(returns=window_returns, first_date=first_date, ffill_between_nans=False)
+    prices = df_price_ffill_between_nans(prices=nav, method='ffill')
     return compute_pa_return(prices=prices, annualize_less_1y=annualize_less_1y)
 
 
@@ -1144,8 +1147,8 @@ def returns_to_nav(returns: Union[np.ndarray, pd.Series, pd.DataFrame],
             observations remain missing. Takes precedence over init_period
         freq: Resampling frequency
         constant_trade_level: If True, use arithmetic cumsum; if False, use geometric compounding
-        ffill_between_nans: Forward-fill NAV between NaN returns while preserving leading and
-            trailing missing regions, including for geometric NumPy inputs
+        ffill_between_nans: Forward-fill interior NAV gaps while preserving leading and trailing
+            missing values on the input or sampled grid, including for geometric NumPy inputs
         is_log_returns: If True, convert from log returns
 
     Returns:
@@ -1200,7 +1203,11 @@ def returns_to_nav(returns: Union[np.ndarray, pd.Series, pd.DataFrame],
         strategy_nav = dff.df_asfreq(df=strategy_nav, freq=freq)
 
     if ffill_between_nans and isinstance(returns, np.ndarray) is False:
-        strategy_nav = df_price_ffill_between_nans(prices=strategy_nav, method='ffill')
+        filled_nav = df_price_ffill_between_nans(prices=strategy_nav, method='ffill')
+        # The fill can omit dates after every column's last observation.
+        if len(filled_nav) < len(strategy_nav):
+            return filled_nav.reindex(strategy_nav.index)
+        return filled_nav
 
     return strategy_nav
 
@@ -1486,8 +1493,8 @@ def portfolio_returns_to_nav(returns: pd.DataFrame,
     its notional but earned 0% that period". A date on which every
     contribution is NaN has a NaN portfolio return, exactly as in
     ``to_portfolio_returns``: the NAV is carried flat through such a date
-    inside the history and, as ``returns_to_nav`` does for any trailing
-    missing returns, ends at the last date with an observed contribution.
+    inside the history. On the original grid with default initialization,
+    trailing missing rows after the last observed contribution are omitted.
     See ``to_portfolio_returns`` docstring for the full discussion.
 
     Args:
@@ -1513,8 +1520,15 @@ def portfolio_returns_to_nav(returns: pd.DataFrame,
         if len(agg_pnl.index) > 0:
             agg_pnl.iloc[0] = 0.0
         init_period = None
-    nav = returns_to_nav(returns=agg_pnl, init_period=init_period, init_value=init_value, freq=freq)
-    return nav
+    # Apply the fill directly to retain the portfolio's existing endpoint convention.
+    nav = returns_to_nav(
+        returns=agg_pnl,
+        init_period=init_period,
+        init_value=init_value,
+        freq=freq,
+        ffill_between_nans=False,
+    )
+    return df_price_ffill_between_nans(prices=nav, method='ffill')
 
 
 def to_zero_first_nonnan_returns(returns: Union[pd.Series, pd.DataFrame],

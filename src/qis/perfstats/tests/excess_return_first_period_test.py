@@ -50,6 +50,31 @@ def test_pa_excess_return_compounds_the_first_period() -> None:
     assert abs(actual - expected) < 1e-14
 
 
+def test_pa_excess_return_ends_at_each_columns_last_observation() -> None:
+    """Missing final periods shorten the window, while observed zeros extend it."""
+    dates = pd.date_range('2019-12-31', periods=4, freq='YE')
+    returns = pd.DataFrame(
+        {'missing': [0.0, 0.25, np.nan, np.nan], 'flat': [0.0, 0.25, 0.0, 0.0]}, index=dates
+    )
+    rates = pd.Series(0.0, index=dates)
+
+    actual = compute_pa_excess_compounded_returns(returns=returns, rates_data=rates)
+
+    expected = [1.25 ** (365.25 / 366) - 1, 1.25 ** (365.25 / 1096) - 1]
+    np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-14)
+
+
+def test_pa_excess_return_keeps_missing_cutoff_on_shuffled_dates() -> None:
+    """A missing final date still bounds the inclusive cutoff on a non-monotonic index."""
+    dates = pd.date_range('2020-12-31', periods=5, freq='YE')
+    returns = pd.Series([0.0, 0.20, 0.10, 0.25, np.nan], index=dates).iloc[[0, 2, 1, 3, 4]]
+    rates = pd.Series(0.0, index=dates)
+
+    # Every observed return falls within the cutoff, so the NAV stays at one.
+    actual = compute_pa_excess_compounded_returns(returns, rates, first_date=dates[-1])
+    assert actual == 0.0
+
+
 def test_daily_rates_on_monthly_returns_use_the_previous_month_end_quote() -> None:
     """Each month is charged the daily quote known at the previous month-end.
 
