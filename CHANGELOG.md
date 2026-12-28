@@ -84,6 +84,8 @@ old_cov = qis.compute_ewm_covar_tensor(
 
 ### Fixed
 
+- Preserve losses in `compute_benchmark_drawdown_events` and drawdown report bars when
+  strategy or benchmark NAVs use unsigned integers.
 - Use the requested benchmark in `MultiPortfolioData.get_group_navs` and grouped regime plots
   when the benchmark panel contains multiple series.
 - Preserve caller column labels in `plot_prices_2ax` so repeated plots and subsequent

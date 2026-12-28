@@ -105,6 +105,81 @@ def test_tied_peaks_troughs_and_named_windows():
             strategy, market.drop(dates[3]), named_windows=windows)
 
 
+def _expected_events(dates, names, strategy_trough, strategy_recovery):
+    """The market recovers from 80 to 105, then falls to 85 and stays below 105."""
+    return pd.DataFrame(
+        {
+            'peak': dates[[0, 2]],
+            'trough': dates[[1, 3]],
+            'end': dates[[2, 4]],
+            'recovery': [dates[2], pd.NaT],
+            'name': names,
+            'benchmark_trough_return': [-20 / 100, -20 / 105],
+            'benchmark_recovery_return': [5 / 100, np.nan],
+            'strategy_trough_return': strategy_trough,
+            'strategy_recovery_return': [strategy_recovery, np.nan],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    'strategy_dtype, market_dtype',
+    [('uint16', 'uint16'), ('UInt32', 'float64'), ('int64', 'UInt32')],
+)
+@pytest.mark.parametrize('named', [False, True])
+def test_compute_benchmark_drawdown_events_unsigned_losses(strategy_dtype, market_dtype, named):
+    """Both losses qualify, but only the first event has a recovery."""
+    dates = pd.date_range('2024-01-01', periods=5)
+    strategy = pd.Series([100, 90, 95, 85, 87], index=dates, dtype=strategy_dtype)
+    market = pd.Series([100, 80, 105, 85, 95], index=dates, dtype=market_dtype)
+    windows = None
+    if named:
+        windows = {
+            'First': qis.TimePeriod(dates[0], dates[1]),
+            'Second': qis.TimePeriod(dates[2], dates[3]),
+        }
+    names = ['First', 'Second'] if named else ['', '']
+    expected = _expected_events(dates, names, [-10 / 100, -10 / 95], -5 / 100)
+    actual = qis.compute_benchmark_drawdown_events(strategy, market, named_windows=windows)
+    pd.testing.assert_frame_equal(actual, expected, rtol=8 * np.finfo(float).eps, atol=0)
+    at_cutoff = qis.compute_benchmark_drawdown_events(
+        strategy, market, min_depth=0.20, named_windows=windows
+    )
+    assert at_cutoff.empty
+
+
+@pytest.mark.parametrize('dtype', ['uint64', 'UInt64'])
+def test_compute_benchmark_drawdown_events_unsigned_adjacent_ticks(dtype):
+    """A missing strategy quote must not round away a one-tick loss in a different event."""
+    dates = pd.date_range('2024-01-01', periods=5, tz='UTC')
+    high = 2**64 - 1
+    market = pd.Series([100, 80, 105, 85, 95], index=dates, dtype='uint16')
+    strategy = pd.Series(
+        [high, high - 1, high - 2, high - 3], index=dates[[0, 1, 2, 4]], dtype=dtype
+    )
+    if dtype == 'UInt64':
+        strategy = strategy.reindex(dates)
+    original = strategy.copy()
+    actual = qis.compute_benchmark_drawdown_events(strategy, market)
+    expected = _expected_events(dates, ['', ''], [-1 / high, np.nan], -2 / high)
+    pd.testing.assert_frame_equal(actual, expected, rtol=8 * np.finfo(float).eps, atol=0)
+    pd.testing.assert_series_equal(strategy, original)
+
+
+def test_chapter_bars_show_losses_for_unsigned_navs():
+    """The chapter must show both losses and the strategy's incomplete recovery."""
+    dates = pd.date_range('2024-01-01', periods=3)
+    strategy = pd.Series([100, 90, 95], index=dates, dtype='uint16')
+    market = pd.Series([100, 80, 105], index=dates, dtype='uint16')
+    fig = plot_drawdown_analysis(strategy, market, 0.10, None, (8.5, 11.7))
+    try:
+        fig.canvas.draw()
+        for axis, expected in zip(fig.axes[2:4], [(-0.10, -0.20), (-0.05, 0.05)], strict=True):
+            np.testing.assert_allclose([bars[0].get_width() for bars in axis.containers], expected)
+    finally:
+        plt.close(fig)
+
+
 @pytest.mark.parametrize('levels', [[100, 90, 101], [100, 101, 102], [1.1, .99, 1.11]])
 def test_strict_cutoff_and_empty_panels(levels):
     """An exact 10% drawdown and a rising benchmark both leave strategy panels in place."""
