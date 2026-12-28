@@ -4,7 +4,7 @@
   "consumers": {
     "optimalportfolios": {
       "url": "https://github.com/ArturSepp/OptimalPortfolios.git",
-      "commit": "8e52ddc39f8be65b49fc2da51b4a10a22ec678f2",
+      "commit": "a50f2d9c80af3b335f5f5a657ff5244c86c988df",
       "distinct_symbols": 158,
       "call_sites": 1226,
       "files_scanned": 430,
@@ -172,10 +172,10 @@
     },
     "trendfollowing": {
       "url": "https://github.com/ArturSepp/TrendFollowingSystems.git",
-      "commit": "03db530316aff181776d74030773fcfa6e4f44b4",
+      "commit": "76f407f9254a5b374445f4c75f9aa13a644e6918",
       "distinct_symbols": 87,
       "call_sites": 430,
-      "files_scanned": 110,
+      "files_scanned": 111,
       "files_using_qis": 37,
       "symbols": [
         "BenchmarkReturnsQuantilesRegime",
@@ -269,7 +269,7 @@
     },
     "privateassets": {
       "url": "https://github.com/ArturSepp/privateassets.git",
-      "commit": "7d4d8a84310904a780562f7a7af1af780d9d9be4",
+      "commit": "12783eb0ee23ef4d0a407e5f644a82acc2dba5c5",
       "distinct_symbols": 4,
       "call_sites": 8,
       "files_scanned": 48,
