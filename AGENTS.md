@@ -283,7 +283,7 @@ Supported Python is >= 3.11.5; CI runs the matrix 3.11 – 3.14.
 <!-- ===== SHARED AGENT CORE (builder variant) — begin =====
      Generated from SHARED_AGENT_CORE.md in the maintainer's project knowledge. Do not hand-edit
      between these markers — propose the change to the maintainer instead. Variants: builder
-     (qis) / consumer / standalone. Last synced 2026-12-28, agent core v1.7 -->
+     (qis) / consumer / standalone. Last synced 2026-12-28, agent core v1.8 -->
 
 ## Domain invariants
 
@@ -328,10 +328,11 @@ EWMA series, `compute_te_ir_errors` / `compute_info_ratio_table` for whole-sampl
 scalars. Inside qis, extend those modules — a second implementation of `d' Σ d` or of an EWMA
 of return differences anywhere in this repository is a defect.
 
-**Never invent a symbol.** If a function, class, or keyword argument is not in the export
-surface (`qis.__all__`), it does not exist. Check in one line —
-`python -c "import qis; print([n for n in dir(qis) if 'unsmooth' in n.lower()])"` — and say a
-symbol is missing rather than producing code that calls it.
+**Never invent a symbol.** Set `$py` to the repository’s Python executable.
+List all declared exports, including names loaded on demand, with
+`& $py -c "import qis; print(qis.__all__)"`.
+Check keyword arguments against the callable’s signature. Report missing symbols
+before writing code that depends on them.
 
 ## Verification loop
 
