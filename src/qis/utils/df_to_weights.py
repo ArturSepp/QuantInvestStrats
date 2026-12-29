@@ -364,17 +364,21 @@ def df_to_top_bottom_n_indicators(df: Union[pd.Series, pd.DataFrame],
     """
     assign unit weight to ranked rows at most num_top_assets
     nan values are ignored
+    a row with fewer than 2*num_top_assets values has the same smaller number of top and bottom
+    assets, so that no asset is in both
     """
-    if len(df.columns) < 2*num_top_assets:
-        raise ValueError(f"{len(df.columns)} must exceed {2*num_top_assets}")
+    if df.shape[-1] < 2*num_top_assets:
+        raise ValueError(f"{df.shape[-1]} must exceed {2*num_top_assets}")
 
     def series_to_top_n_indicators(data: pd.Series) -> pd.Series:
         ranked_row_with_nans = data.sort_values(ascending=False)
         ranked_row_without_nans = ranked_row_with_nans.dropna()
         if is_top_and_bottom:
-            ranked_row_without_nans[:num_top_assets] = 1.0  # top
-            ranked_row_without_nans[-num_top_assets:] = -1.0  # bottom
-            ranked_row_without_nans[num_top_assets:-num_top_assets] = 0.0  # mid  will overwight boundaries
+            num_values = len(ranked_row_without_nans)
+            num_per_side = min(num_top_assets, num_values // 2)
+            ranked_row_without_nans.iloc[:] = 0.0  # mid
+            ranked_row_without_nans.iloc[:num_per_side] = 1.0  # top
+            ranked_row_without_nans.iloc[num_values - num_per_side:] = -1.0  # bottom
         else:
             ranked_row_without_nans[:num_top_assets] = 1.0  # top
             ranked_row_without_nans[num_top_assets:] = 0.0
