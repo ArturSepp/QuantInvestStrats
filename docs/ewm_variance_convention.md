@@ -232,6 +232,18 @@ $y-X\beta$ when fitting an intercept. Relative to least squares on the same
 design, alternative slopes can only increase the weighted sum of squares.
 Holding the divisor fixed therefore gives a conservative comparison.
 
+### Use in a factor covariance
+
+In $B F B^\top + D$, use the same centred convention for the factor covariance
+$F$ and each residual variance in $D$. For each asset, keep the original rows
+where the response and all active factors are observed. For a demeaned fit,
+subtract the weighted mean of the fitted errors at the cutoff and divide their
+weighted sum of squares by $W-Q/W$, using the weights on those rows. With no
+intercept, use the uncentred errors and divide by $W$. Deduct nothing for fitted
+slopes because $B F B^\top$ already includes the noise absorbed by the fit.
+Reserve the weighted hat trace and effective degrees of freedom for estimating
+the error variance used in standard errors and GLS weights.
+
 ### What keeps its previous definition
 
 - Betas, correlations, autocorrelations and unsmoothing coefficients retain their

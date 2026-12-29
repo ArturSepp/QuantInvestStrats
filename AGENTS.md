@@ -283,20 +283,24 @@ Supported Python is >= 3.11.5; CI runs the matrix 3.11 – 3.14.
 <!-- ===== SHARED AGENT CORE (builder variant) — begin =====
      Generated from SHARED_AGENT_CORE.md in the maintainer's project knowledge. Do not hand-edit
      between these markers — propose the change to the maintainer instead. Variants: builder
-     (qis) / consumer / standalone. Last synced 2026-12-28, agent core v1.8 -->
+     (qis) / consumer / standalone. Centred EW variance from agent core v1.9.
+     Last synced 2026-12-29, agent core v1.8; scoped QuantInvestStrats amendment -->
 
 ## Domain invariants
 
 Not inferable from any single file, and the source of numerically wrong code that runs clean:
 
 - **EW variances follow one convention.** Centre on the weighted mean at the estimation
-  date. For weights with sum `W` and sum of squares `Q`, divide the weighted sum of
-  squares by `W - h`. Use `h = Q / W` for a mean and the weighted hat trace for a
-  regression. On a complete grid, centred variance and covariance agree with
-  `pandas.ewm().var()` and `.cov()`. Subtracting a running EW mean before taking a
-  second moment understates the variance. Keep betas and correlations independent
-  of the variance level.
-  For demeaned EW estimates in QIS use `qis.compute_ewm_covar_tensor` or
+  date, normalise the weights by their actual sum and divide the weighted sum of squares
+  by `W - Q / W`. The rule covers a variance, a covariance and the residual variance that
+  enters a covariance `B F B' + D` built with the same fitted loadings: the loadings
+  already carry the noise that the fit absorbed, so a deduction for fitted slopes counts
+  it twice. A divisor `W - h` with the weighted hat trace, or an effective-dof divisor,
+  estimates the error variance for standard errors and GLS weights only. The centred
+  estimate equals `pandas.ewm().var()` and `.cov()`. Subtracting `qis.compute_ewm(x)` from
+  `x` and then taking a second moment understates a variance by `(N-1)^2 / (N (N+1))` and
+  is not used. Betas and correlations do not depend on the level.
+- For demeaned EW estimates in QIS use `qis.compute_ewm_covar_tensor` or
   `qis.compute_ewm_vol` with `mean_adj_type=qis.MeanAdjType.EWMA`, or
   `qis.estimate_rolling_ewma_covar(demean=True)`.
 - **No look-ahead, anywhere in a backtest path.** A weight decided at *t* is applied over
