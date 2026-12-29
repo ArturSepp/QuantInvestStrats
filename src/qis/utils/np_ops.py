@@ -562,13 +562,15 @@ def compute_histogram_data(a: np.ndarray,
                            x_grid: np.ndarray,
                            name: str = 'Histogram'
                            ) -> pd.Series:
+    """Return full-sample shares for bins defined by the supplied grid edges.
+
+    The first edge has value zero. Each subsequent edge labels the bin to its left.
+    Bins include their left edge and exclude their right edge, except that the last bin
+    includes both edges. Out-of-range observations remain in the denominator.
     """
-    compute histogram on defined discrete grid
-    the value at a grid point is the share of a between the previous point and this one
-    """
-    hist_data, bin_edges = np.histogram(a=a,
-                                        bins=len(x_grid)-1,
-                                        range=(x_grid[0], x_grid[-1]))
+    if len(x_grid) < 2:
+        raise ValueError("x_grid must contain at least two bin edges")
+    hist_data, bin_edges = np.histogram(a=a, bins=x_grid)
     hist_data = np.append(0.0, hist_data)  # nothing is before the first grid point
     hist_data = hist_data / len(a)
     hist_data = pd.Series(hist_data, index=bin_edges, name=name)

@@ -18,7 +18,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Trailing missing prices no longer dilute returns. Observed flat periods still count.
 - `np_cumsum` accumulates along `axis=1`, its default. It returned zeros after the first column.
 - `compute_histogram_data` starts with zero instead of the first grid value divided by the sample
-  size, so the shares sum to one.
+  size. Shares sum to one when all observations fall within the grid.
+- `compute_histogram_data` now uses every supplied bin edge, including unevenly spaced edges.
 
 ## [6.6.0] - 2026-12-27
 
