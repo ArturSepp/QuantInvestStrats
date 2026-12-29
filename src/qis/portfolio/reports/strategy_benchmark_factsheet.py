@@ -149,7 +149,13 @@ def generate_strategy_benchmark_factsheet_plt(
         figsize: page size in inches; the default is A4 portrait
         fontsize: base font size
         add_joint_instrument_history_report: add the per-instrument history page
-        **kwargs: plotting options, including ``asset_tail_count``: 10 (default) or 20
+        **kwargs: Optional ``holdings_factor_report`` takes a HoldingsFactorReport computed
+            for the selected pair and window. It appends four factor attribution pages.
+            Alternatively pass ``attribution_report`` for a combined appendix. Its Brinson
+            view replaces the default Brinson sheet when selected.
+            Set ``use_instrument_names=True`` to label holdings with the selected books'
+            names. A ticker-indexed ``instrument_names`` mapping takes precedence.
+            Plotting options include ``asset_tail_count``: 10 (default) or 20
             assets per tail. Selection affects display only; totals retain every holding
 
     Returns:
@@ -157,6 +163,23 @@ def generate_strategy_benchmark_factsheet_plt(
         comparison pages are closed in pyplot but remain drawable and saveable. Other pages
         remain open for the caller to close after use; unrelated figures are left open.
     """
+    appendix = None
+    if kwargs.get('attribution_report') is not None:
+        from qis.portfolio.reports.attribution_factsheet import (
+            append_attribution, take_attribution,
+        )
+        portfolios = multi_portfolio_data.portfolio_datas
+        selected = [portfolios[strategy_idx], portfolios[benchmark_idx]]
+        period = time_period or qis.get_time_period(portfolios[0].nav)
+        appendix, options = take_attribution(
+            kwargs, [book.nav for book in selected], period, portfolios=selected)
+        if 'brinson' in appendix.methods:
+            add_brinson_attribution = False
+    factor_report = kwargs.pop('holdings_factor_report', None)
+    if factor_report is not None:
+        from qis.portfolio.reports.attribution_factsheet import take_instrument_names
+        portfolios = multi_portfolio_data.portfolio_datas
+        names = take_instrument_names(kwargs, [portfolios[strategy_idx], portfolios[benchmark_idx]])
     if brinson_group_data is not None:
         if not isinstance(brinson_group_data, pd.Series):
             raise TypeError("brinson_group_data must be a Series; use lookthrough_matrix")
@@ -215,6 +238,21 @@ def generate_strategy_benchmark_factsheet_plt(
                         multi_portfolio_data.portfolio_datas[benchmark_idx].get_portfolio_nav(),
                         multi_portfolio_data.benchmark_prices):
         validate_reporting_frequency(data_series, perf_params.freq)
+
+    if factor_report is not None:
+        from qis.portfolio.reports.holdings_factor_factsheet import (
+            HoldingsFactorReport, generate_holdings_factor_factsheet,
+        )
+        if not isinstance(factor_report, HoldingsFactorReport):
+            raise TypeError('holdings_factor_report must be a HoldingsFactorReport')
+        if names:
+            from dataclasses import replace
+            from qis.portfolio.reports.holdings_factor_factsheet import _instrument_labels
+            assets = factor_report.result.portfolio.opening_weights.columns
+            factor_report = replace(factor_report, asset_labels=_instrument_labels(assets, names))
+        factor_report.validate_pair(
+            strategy_nav, multi_portfolio_data.portfolio_datas[benchmark_idx].get_portfolio_nav(),
+            time_period)
 
     # guard: the left column carries one legend row per portfolio, and a legend that outgrows its
     # panel collapses the layout of the whole page - see config.estimate_legend_capacity
@@ -698,6 +736,10 @@ def generate_strategy_benchmark_factsheet_plt(
             )
         figs = qis.to_flat_list(figs)
 
+    if factor_report is not None:
+        figs.extend(generate_holdings_factor_factsheet(factor_report))
+    if appendix is not None:
+        append_attribution(figs, appendix, options)
     return figs
 
 

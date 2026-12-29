@@ -46,10 +46,12 @@ def _parse_reporting_frequency(reporting_frequency):
     from qis.portfolio.reports.config import ReportingFrequency
     if isinstance(reporting_frequency, ReportingFrequency):
         return reporting_frequency
-    aliases = {'daily': ReportingFrequency.DAILY, 'b': ReportingFrequency.DAILY, 'd': ReportingFrequency.DAILY,
-               'weekly': ReportingFrequency.WEEKLY, 'w': ReportingFrequency.WEEKLY, 'w-wed': ReportingFrequency.WEEKLY,
-               'monthly': ReportingFrequency.MONTHLY, 'm': ReportingFrequency.MONTHLY, 'me': ReportingFrequency.MONTHLY,
-               'quarterly': ReportingFrequency.QUARTERLY, 'q': ReportingFrequency.QUARTERLY, 'qe': ReportingFrequency.QUARTERLY}
+    aliases = {
+        **dict.fromkeys(('daily', 'b', 'd'), ReportingFrequency.DAILY),
+        **dict.fromkeys(('weekly', 'w', 'w-wed'), ReportingFrequency.WEEKLY),
+        **dict.fromkeys(('monthly', 'm', 'me'), ReportingFrequency.MONTHLY),
+        **dict.fromkeys(('quarterly', 'q', 'qe'), ReportingFrequency.QUARTERLY),
+    }
     key = str(reporting_frequency).strip().lower()
     if key in aliases:
         return aliases[key]
@@ -178,7 +180,11 @@ def factsheet(
         local_path: directory for the PDF; ignored when ``file_name`` is None
         factsheet_name: report title, mapped to ``backtest_name`` for the multi-portfolio
             reports
-        **kwargs: forwarded to the underlying generator; caller values override the preset.
+        **kwargs: forwarded to the underlying generator. Caller values override the preset.
+            Pass a computed ``attribution_report`` to append the selected return explanations.
+            Use ``use_instrument_names=True`` to label holdings using ``instrument_names``
+            or the selected portfolios' name mappings. The default displays tickers.
+            PDF output installs the companion HTML guides beside the file.
             ``asset_tail_count=10`` (default) or ``20`` selects the bottom/top assets per
             detailed panel. Ranking is labelled; full portfolio calculations are preserved
 
@@ -189,7 +195,9 @@ def factsheet(
     from qis import PortfolioData, MultiPortfolioData
     from qis.portfolio.reports.config import fetch_default_report_kwargs
     from qis.portfolio.reports.strategy_factsheet import generate_strategy_factsheet
-    from qis.portfolio.reports.strategy_benchmark_factsheet import generate_strategy_benchmark_factsheet_plt
+    from qis.portfolio.reports.strategy_benchmark_factsheet import (
+        generate_strategy_benchmark_factsheet_plt,
+    )
     from qis.portfolio.reports.multi_strategy_factsheet import generate_multi_portfolio_factsheet
     from qis.portfolio.reports.multi_assets_factsheet import generate_multi_asset_factsheet
 
@@ -237,6 +245,12 @@ def factsheet(
     report_kwargs = qis.update_kwargs(report_kwargs, kwargs)
     report_kwargs = {k: v for k, v in report_kwargs.items() if k not in _RESERVED_KWARGS}
 
+    appendix = None
+    if report_kwargs.get('attribution_report') is not None and file_name is not None:
+        if local_path is None:
+            local_path = qis.local_path.get_output_path()
+        report_kwargs['attribution_directory'] = local_path
+
     if kind == KIND_STRATEGY:
         if benchmark_prices is None:
             raise ValueError("kind='strategy' (PortfolioData) requires benchmark_prices")
@@ -251,7 +265,8 @@ def factsheet(
         )
     elif kind == KIND_STRATEGY_BENCHMARK:
         if not isinstance(data, MultiPortfolioData):
-            raise TypeError("kind='strategy_benchmark' requires a MultiPortfolioData (strategy + benchmark)")
+            raise TypeError("kind='strategy_benchmark' requires a MultiPortfolioData "
+                            "(strategy + benchmark)")
         result = generate_strategy_benchmark_factsheet_plt(
             multi_portfolio_data=data,
             time_period=time_period,
@@ -272,6 +287,12 @@ def factsheet(
             group_data=group_data,
         )
     elif kind == KIND_MULTI_ASSET:
+        # The low-level price generator always returns a single Figure.
+        if report_kwargs.get('attribution_report') is not None:
+            from qis.portfolio.reports.attribution_factsheet import (
+                append_attribution, take_attribution,
+            )
+            appendix, options = take_attribution(report_kwargs, prices, time_period)
         result = generate_multi_asset_factsheet(prices=prices, group_data=group_data,
                                                 benchmark_prices=benchmark_prices,
                                                 benchmark=benchmark,
@@ -279,10 +300,12 @@ def factsheet(
                                                 factsheet_name=factsheet_name,
                                                 **report_kwargs)
     else:
-        raise ValueError(f"unsupported kind={kind!r}; use one of "
-                         f"{(KIND_STRATEGY, KIND_STRATEGY_BENCHMARK, KIND_MULTI_STRATEGY, KIND_MULTI_ASSET)}")
+        kinds = (KIND_STRATEGY, KIND_STRATEGY_BENCHMARK, KIND_MULTI_STRATEGY, KIND_MULTI_ASSET)
+        raise ValueError(f"unsupported kind={kind!r}; use one of {kinds}")
 
     figs = _as_fig_list(result)
+    if appendix is not None:
+        append_attribution(figs, appendix, options)
 
     if file_name is not None:
         if local_path is None:
