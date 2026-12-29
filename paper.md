@@ -159,7 +159,7 @@ Within our research stack, `qis` carries the analytics behind our papers, so oth
 their calculations with public code. The package supports papers on cryptocurrency allocation
 [@sepp2023crypto] and robust strategic and tactical asset allocation [@sepp2026robust]. Its
 bootstrap resampling supports research on capital market assumptions using multi-asset tradable
-factors, forthcoming in The Journal of Portfolio Management [@sepp2027matf]. Its
+factors in The Journal of Portfolio Management [@sepp2027matf]. Its
 regime-conditional analytics support the working paper on trend-following systems
 [@sepp2026trend] and research on portfolio overlays, forthcoming in the Journal of Investment
 Management [@sepp2026convexity]. The
