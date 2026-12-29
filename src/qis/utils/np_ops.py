@@ -137,9 +137,8 @@ def np_cumsum(a: np.ndarray, axis: int = 1) -> np.ndarray:
             result[k] = result[k-1]+a[k]
     elif axis == 1:
         result[:, 0] = a[:, 0]
-        if axis == 0:
-            for k in range(1, a.shape[1]):
-                result[:, k] = result[:, k - 1] + a[:, k]
+        for k in range(1, a.shape[1]):
+            result[:, k] = result[:, k - 1] + a[:, k]
     return result
 
 
@@ -565,11 +564,12 @@ def compute_histogram_data(a: np.ndarray,
                            ) -> pd.Series:
     """
     compute histogram on defined discrete grid
+    the value at a grid point is the share of a between the previous point and this one
     """
     hist_data, bin_edges = np.histogram(a=a,
                                         bins=len(x_grid)-1,
                                         range=(x_grid[0], x_grid[-1]))
-    hist_data = np.append(np.array(x_grid[0]), hist_data)
+    hist_data = np.append(0.0, hist_data)  # nothing is before the first grid point
     hist_data = hist_data / len(a)
     hist_data = pd.Series(hist_data, index=bin_edges, name=name)
     return hist_data
