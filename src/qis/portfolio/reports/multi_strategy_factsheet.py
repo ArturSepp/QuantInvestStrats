@@ -127,6 +127,15 @@ def generate_multi_portfolio_factsheet(
     Returns:
         the pages, in order, ready for :func:`save_figs_to_pdf`
     """
+    appendix = None
+    if kwargs.get('attribution_report') is not None:
+        from qis.portfolio.reports.attribution_factsheet import (
+            append_attribution, take_attribution,
+        )
+        navs = multi_portfolio_data.get_navs()
+        appendix, options = take_attribution(
+            kwargs, navs, time_period, base=navs.columns[base_portfolio_id],
+            portfolios=multi_portfolio_data.portfolio_datas)
     if add_performance_inference_sheet or add_pairwise_inference_sheets:
         validate_inference_base(multi_portfolio_data.portfolio_datas, base_portfolio_id)
     group_data, lookthrough_matrix = resolve_reporting_inputs(
@@ -398,4 +407,6 @@ def generate_multi_portfolio_factsheet(
                 )
             )
     figs = qis.to_flat_list(figs)
+    if appendix is not None:
+        append_attribution(figs, appendix, options)
     return figs

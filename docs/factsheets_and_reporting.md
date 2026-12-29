@@ -151,6 +151,94 @@ book churn and volatility-normalised signal turnover answer different questions;
 should silently replace realised investor turnover. The [turnover methodology](
 turnover_conventions.md) specifies these conventions and their inputs.
 
+### Four views of return attribution
+
+Start with the investor's NAV and the comparison portfolio, if any. The four views
+explain returns from different angles. **Never add totals across views.** Each view
+has its own target. For example, holdings can show a loss on a bond while Brinson
+shows a benefit from holding less of its sector than the benchmark.
+
+Use decimal simple returns in one currency and retain the opening NAV. Row $t$ covers
+the interval from the previous valuation to $t$. Book instrument P&L on closing dates
+and weights on opening dates. A rebalance within a reporting month can change P&L
+even when month-end weights look identical. Calculate on the native grid first.
+
+For an absolute explanation, multiply each contribution by prior portfolio wealth
+rebased to one. For an active explanation, subtract benchmark effects period by period
+and apply [Frongello linking](brinson_attribution.md#multiple-periods-frongello-linking).
+The active target is the **difference of two rebased wealth paths**, in percentage
+points. Compounding the period spreads answers a different question. Holdings, regression
+and holdings-based factors use net NAV. Brinson uses the gross instrument ledger.
+The linked gap measures the target less the sum of linked entries at each endpoint.
+All cumulative returns are holding-period values.
+
+#### Holdings and costs
+
+Use actual instrument P&L divided by opening NAV. For a funded position held throughout
+an interval this equals opening weight times simple total return. An opening weight of
+40% in an asset returning 2% earns 80 bp. A 5 bp fee leaves 75 bp if all other positions
+break even. Feed costs once as positive debits and signed financing or FX entries
+separately. Use contract P&L for derivatives. See [held units and drift](portfolio_backtesting.md#held-unit-accounting-and-drift).
+
+The page ranks instruments by absolute linked effect and retains the remaining signed
+total in **Other**. Asset classes summarise those same instruments. Mean weights are
+arithmetic averages over openings, including flat intervals. Identical fee rates on
+both legs can give a zero dated active fee entry while reducing the compounded active
+return through both wealth paths. Inspect the individual leg tables for fee drag.
+
+#### Brinson allocation and selection
+
+[Brinson, Hood and Beebower attribution](brinson_attribution.md#single-period-bhb-effects)
+values allocation at benchmark group returns and selection at benchmark group weights.
+Interaction captures the joint change. For example, holding 60% against a 40% benchmark
+weight in a sector returning 3% in both portfolios gives 60 bp of allocation in that
+sector and zero selection and interaction. The other sectors may offset this effect.
+
+The combined appendix shows interaction separately by default. Use
+`separate_interaction=False` to fold it into selection. A zero-net group has a
+defined return of zero. Its P&L remains in the active total, but the split may have
+little economic meaning. The report counts these observations. An index level alone
+cannot identify allocation decisions.
+
+#### Time-series factor regression
+
+Fit the entire selected history jointly, using observed changes in declared units.
+The response is the simple net portfolio return, the return less supplied cash, or
+the simple portfolio return less the benchmark return. The model is
+
+$$
+y_t = \alpha + \sum_k \beta_k f_{k,t} + \epsilon_t .
+$$
+
+A slope of 0.4 on a 2% factor return contributes 80 bp on that date. The intercept is
+per interval. The residual excludes the intercept. An excess fit adds cash back before
+linking. With an active response, both NAV paths enter the link. A slope on a yield
+change in basis points has different units from one on a decimal return.
+
+By default the [joint fit](factor_and_backtest_significance.md#means-and-regression-alphas)
+uses a 36-observation EWMA span, three Bartlett HAC lags and pointwise 95% intervals.
+The span is 36 months on monthly observations. Equal weights are available with
+`span=None`. The reported sample size, effective sample size and weighted fit refer to the
+same complete grid. The fit describes the full sample using one coefficient vector.
+Its historical contributions are unsuitable for testing a trading rule. The separate
+[holdings-weighted alpha test](#holdings-weighted-alpha-inference) uses lagged exposures.
+
+#### Holdings-based factor attribution
+
+Use the latest [loadings available at each opening](factor_risk_models.md#point-in-time-use-of-loadings).
+For each asset multiply opening weight by its loading and the subsequent factor move.
+A 20% holding with loading 0.6 earns 24 bp from a 2% factor move. Specific return is
+the asset return on the fitted basis less all model effects. It includes any intercept.
+For log excess models, restore cash and the log-to-simple conversion before comparing
+with the simple ledger. Recorded P&L outside model coverage, trading and timing,
+costs and the NAV gap each have a separate interpretation.
+
+The four pages show the return breakdown, opening exposures, linked paths and asset
+detail. A single interval uses tables in place of history. Gross coverage uses absolute
+weights without rescaling covered assets. Factor prices, covariance matrices or
+a portfolio return regression cannot substitute for dated asset loadings and moves.
+A change to the regression span leaves these externally supplied vintages unchanged.
+
 ## Worked example
 
 ### Compounding is not addition
@@ -213,6 +301,70 @@ The result is a multi-asset report. Selecting an input column as a reference doe
 a strategy backtest. The [gallery workflow](gallery.md#build-the-four-report-types) constructs
 portfolio objects for the other three forms.
 
+### One funded pair, four explanations
+
+This example rebalances two assets to fixed weights at each opening. The first
+month earns 140 bp gross for the fund and 80 bp for the base. A 5 bp fund fee
+reduces the active result from 60 to 55 bp. The supplied factor explains the
+first asset's return. The second asset contributes specific return.
+
+```python
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from qis.perfstats.config import ReturnTypes
+from qis.portfolio.attribution.holdings_factor import (
+    AttributionBook, compute_holdings_factor_attribution,
+)
+from qis.portfolio.attribution.return_attribution import compute_return_attribution
+from qis.portfolio.reports.attribution_factsheet import (
+    attribution_tables, generate_attribution_factsheet,
+)
+
+dates = pd.date_range("2024-01-31", periods=7, freq="ME")
+assets = pd.DataFrame({
+    "A": [.02, -.01, .03, .01, -.02, .04],
+    "B": [0, .01, .01, -.01, .02, .01],
+}, index=dates[1:])
+moves = assets[["A"]].rename(columns={"A": "Market"})
+units = {"Market": "simple return"}
+
+def book(name, w, fee):
+    opening = pd.DataFrame([w] * len(assets), index=dates[:-1], columns=assets.columns)
+    pnl = assets.mul(w, axis=1)
+    costs = pd.DataFrame({"Fee": fee}, index=assets.index)
+    levels = np.r_[1., (1 + pnl.sum(axis=1) - fee).cumprod()]
+    nav = pd.Series(levels, index=dates, name=name)
+    return AttributionBook(nav, opening, instrument_pnl=pnl, costs=costs)
+
+fund = book("Fund", [.7, .3], .0005)
+base = book("Base", [.4, .6], 0.)
+first = dates[0]
+loadings = pd.DataFrame({"Market": [1., 0.]}, index=assets.columns)
+model = compute_holdings_factor_attribution(
+    fund, benchmark=base, asset_returns=assets, factor_returns=moves,
+    loadings={first: loadings}, available_at={first: first}, factor_units=units,
+    model_return_type=ReturnTypes.RELATIVE, currency="USD",
+)
+result = compute_return_attribution(
+    fund, benchmark=base, currency="USD", groups=pd.Series({"A": "Risk", "B": "Reserve"}),
+    methods=["holdings", "brinson", "regression", "factors"],
+    factors=moves, factor_units=units, holdings_factor=model,
+)
+tables = attribution_tables(result)
+for method in ("Holdings", "Brinson", "Regression", "Factors"):
+    paths = tables[method + " returns"]
+    np.testing.assert_allclose(paths["Linked gap"], 0., atol=1e-12)
+    first_effect = .006 if method == "Brinson" else .0055
+    np.testing.assert_allclose(paths["Target"].iloc[0], first_effect)
+
+pages = generate_attribution_factsheet(result)
+assert len(pages) == 7
+for page in pages:
+    page.canvas.draw()
+    plt.close(page)
+```
+
 ## Implementation in qis
 
 Without `file_name`, the facade returns a list of Matplotlib figures and writes no report
@@ -242,6 +394,57 @@ and tables disclose actual dates and observation counts. Alpha eligibility does 
 the standalone Sharpe sample. The appendix selects **only the first supplied benchmark**,
 before fitting a single-factor model; it does not select a benchmark by its result or take
 one coefficient from a multi-factor regression. Other pages retain their existing benchmarks.
+
+### Adding attribution to a factsheet
+
+The [calculation module](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/attribution/return_attribution.py)
+prepares the result once. The [report module](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/reports/attribution_factsheet.py)
+renders the selected methods in the order above. Pass `attribution_report=result` to
+`qis.factsheet` or include that key in the `override` dictionary of
+`fetch_default_report_kwargs` for a portfolio generator. Omitting it preserves the
+original pages. The selected legs, interval dates and rebased NAVs must match.
+
+| Caller | How to select the appendix |
+|---|---|
+| Prices or returns via the facade | Supply named NAVs for the chosen columns. For a return-only fit use `methods=["regression"]`, factor moves and their units. Include the facade's opening baseline. The direct price generator still returns one figure. |
+| Single strategy | Use an absolute result. The strategy summary also requires benchmark prices. A market reference on the summary does not turn the result into active attribution. |
+| Strategy and benchmark | Use `kind="strategy_benchmark"` and the same `strategy_idx` and `benchmark_idx` as the books. Selecting Brinson in the appendix replaces the usual merged page. Use either the combined result or the dedicated `holdings_factor_report`. |
+| Multi-strategy | Supply one named pair with the chosen `base_portfolio_id` as benchmark. The existing comparison and inference family stays intact. |
+
+Each method exports `contributions` on closing dates, linked `increments` and
+`returns` with target and gaps. For example, `tables["Holdings increments"].cumsum()`
+gives linked paths and `tables["Regression coefficients"]` includes units and confidence
+limits. `tables["Factors Active asset increments"]` retains the full active matrix.
+The data remain in decimal units before rounding. Missing or misaligned inputs fail
+before rendering. An unexplained NAV difference stays visible.
+
+#### Displaying instrument names
+
+Tickers are the default. Pass `use_instrument_names=True` with `attribution_report`
+to show names on the ranked holdings page and in the holdings-based factor detail.
+The paired generator also accepts this flag with `holdings_factor_report`. QIS first
+checks an explicit `instrument_names` mapping, then each selected portfolio's
+`instrument_names` and `tickers_to_names_map`, starting with the strategy.
+Blank or missing names fall back to the ticker. When names coincide, each row keeps
+its ticker in parentheses. The setting leaves the calculations, rankings and
+ticker-indexed exports unchanged.
+
+For standalone figures supply a dictionary or a Series indexed by ticker. Using the
+funded pair above, the following call labels A and B without changing their identifiers.
+
+```python
+pages = generate_attribution_factsheet(
+    result, use_instrument_names=True,
+    instrument_names={"A": "Equity fund", "B": "Bond fund"},
+)
+for page in pages:
+    plt.close(page)
+```
+
+Use `offline_directory` for standalone figures or `attribution_directory` with a
+portfolio generator. The facade supplies the PDF directory automatically when writing
+a file. Keep the generated HTML companions beside the PDF. The frequency preset
+controls the surrounding report. It does not aggregate, refit or shorten the appendix.
 
 ### Holdings-weighted alpha inference
 

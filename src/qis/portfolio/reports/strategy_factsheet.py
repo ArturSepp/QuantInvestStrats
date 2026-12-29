@@ -296,6 +296,14 @@ def generate_strategy_factsheet(
     Returns:
         one figure per page, in page order
     """
+    if kwargs.get('attribution_report') is not None:
+        from qis.portfolio.reports.attribution_factsheet import (
+            append_attribution, take_attribution,
+        )
+        appendix, options = take_attribution(
+            kwargs, [portfolio_data.nav], time_period, portfolios=[portfolio_data])
+    else:
+        appendix = None
     group_data, lookthrough_matrix = resolve_reporting_inputs(
         [portfolio_data], group_data, lookthrough_matrix
     )
@@ -1426,4 +1434,6 @@ def generate_strategy_factsheet(
         figs.append(plot_drawdown_analysis(
             portfolio_nav, time_period.locate(inference_benchmarks[regime_benchmark]),
             benchmark_drawdown_min_depth, benchmark_drawdown_windows, figsize))
+    if appendix is not None:
+        append_attribution(figs, appendix, options)
     return figs
