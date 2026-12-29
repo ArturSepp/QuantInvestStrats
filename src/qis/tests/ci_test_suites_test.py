@@ -113,9 +113,10 @@ def _ci_jobs():
     return yaml.safe_load(path.read_text(encoding='utf-8'))['jobs']
 
 
-def test_every_supported_matrix_cell_runs_all_numerical_shards():
+def test_every_supported_matrix_cell_runs_all_numerical_shards(policy):
     job = _ci_jobs()['test']
-    cells = job['strategy']['matrix']['include']
+    assert job['strategy']['matrix']['include'] == '${{ fromJSON(needs.plan.outputs.cells) }}'
+    cells = policy.matrix('full')
     expected = {('ubuntu-latest', version): 2 for version in ('3.11', '3.12', '3.13', '3.14')}
     expected.update({('windows-latest', '3.12'): 5, ('macos-latest', '3.12'): 2})
     assert Counter((cell['os'], cell['python-version'], cell['shard'], cell['shards'])
@@ -178,3 +179,125 @@ def test_dependency_floor_shards_cover_every_test_once():
 def test_invalid_shards_fail_instead_of_silently_skipping_tests(suite, shard, count):
     with pytest.raises(pytest.UsageError):
         _select([], suite, shard, count)
+
+
+def _workflow(name):
+    return yaml.safe_load(PLUGIN.with_name('workflows').joinpath(name + '.yml').read_text(
+        encoding='utf-8'))
+
+
+@pytest.fixture
+def policy():
+    spec = importlib.util.spec_from_file_location('ci_platform', PLUGIN.with_name('ci_platform.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_trial_keeps_full_matrix_and_records_portable_changes(policy):
+    portable = ['README.md', 'docs/returns.md', 'CHANGELOG.md']
+    assert policy.profiles('pull_request', 'observe', portable) == ('routine', 'full')
+    assert policy.profiles('pull_request', 'routine', portable) == ('routine', 'routine')
+    assert policy.profiles('pull_request', 'full', portable) == ('routine', 'full')
+    full = policy.matrix('full')
+    assert policy.matrix('routine') == [c for c in full if c['os'] != 'macos-latest']
+    assert len(policy.matrix('routine')) == 13
+
+
+@pytest.mark.parametrize('path', [
+    'src/qis/local_path.py', 'src/qis/file_utils.py', 'src/qis/utils/np_ops.py',
+    'src/qis/plots/plot.py', 'src/qis/settings.yaml', 'pyproject.toml', 'uv.lock',
+    '.github/workflows/ci.yml', 'docs/conf.py', 'new/path', 'docs/unsafe.md\nfile',
+])
+def test_mixed_or_uncertain_changes_require_macos(policy, path):
+    assert policy.profiles('pull_request', 'routine', ['README.md', path]) == ('full', 'full')
+
+
+def test_default_and_non_pr_events_keep_both_macos_shards(policy):
+    for event in ('schedule', 'workflow_dispatch', 'push', 'unknown'):
+        assert policy.profiles(event, 'routine', ['README.md']) == ('full', 'full')
+    assert policy.profiles('pull_request', 'routine', []) == ('full', 'full')
+    required = _workflow('required')['jobs']
+    assert required['ci']['with']['profile'] == 'observe'
+    assert required['required']['if'] == 'always()'
+    assert 'ci' in required['required']['needs']
+    assert _workflow('ci')[True]['workflow_call']['inputs']['profile']['default'] == 'full'
+
+
+def test_full_ci_evidence_is_bound_to_release_commit(policy):
+    sha = 'a' * 40
+    jobs = _workflow('ci')['jobs']
+    receipt = jobs['verified']
+    assert receipt['if'] == 'always()'
+    assert set(receipt['needs']) == set(jobs) - {'verified'}
+    results = {name: {'result': 'success'} for name in receipt['needs']}
+    results['lowest-dependencies']['result'] = 'skipped'
+    assert policy.verify(results, sha, sha, False) == sha
+    for wrong in ('', 'b' * 40):
+        with pytest.raises(ValueError):
+            policy.verify(results, sha, wrong, False)
+    for status in ('skipped', 'failure', 'cancelled', 'missing'):
+        with pytest.raises(ValueError):
+            policy.verify({**results, 'test': {'result': status}}, sha, sha, False)
+    with pytest.raises(ValueError):
+        policy.verify({}, sha, sha, False)
+    with pytest.raises(ValueError):
+        policy.verify(results, sha, sha, True)
+
+
+def test_release_and_nightly_require_locked_full_ci():
+    release = _workflow('release')['jobs']
+    assert release['full-ci']['with'] == {
+        'profile': 'full', 'revision': '${{ needs.validate.outputs.sha }}'}
+    assert release['full-ci']['uses'] == './.github/workflows/ci.yml'
+    for job in ('publish', 'release-page'):
+        assert 'full-ci' in release[job]['needs']
+        condition = release[job]['if']
+        assert "needs.full-ci.result == 'success'" in condition
+        assert "needs.validate.outputs.sha != ''" in condition
+        assert 'needs.full-ci.outputs.verified_sha == needs.validate.outputs.sha' in condition
+
+    ci = _workflow('ci')
+    for job in ci['jobs'].values():
+        for step in job.get('steps', []):
+            if step.get('uses', '').startswith('actions/checkout@'):
+                assert step['with']['ref'] == '${{ inputs.revision || github.sha }}'
+    assert ci[True]['schedule'] == [{'cron': '37 3 * * *'}]
+    nightly = _workflow('nightly')
+    assert nightly[True]['schedule'] == [{'cron': '37 15 * * *'}]
+    assert nightly['jobs']['locked']['uses'] == './.github/workflows/required.yml'
+    assert "github.event.schedule == '37 3 * * *'" in ci['jobs']['lowest-dependencies']['if']
+
+
+def test_planner_records_profile_and_requires_exact_checkout(policy, monkeypatch, tmp_path):
+    sha = 'a' * 40
+    output = tmp_path / 'output'
+    summary = tmp_path / 'summary'
+    for key, value in {
+        'TARGET_SHA': sha, 'GITHUB_EVENT_NAME': 'pull_request', 'PROFILE': 'observe',
+        'BASE_SHA': 'b' * 40, 'GITHUB_OUTPUT': str(output), 'GITHUB_STEP_SUMMARY': str(summary),
+        'LIVE': 'false',
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(policy.subprocess, 'check_output', lambda *a, **kw: sha + '\n')
+    monkeypatch.setattr(policy, 'changed_paths', lambda base: ['CHANGELOG.md'])
+    policy.plan()
+    assert 'Proposed **routine**, running **full**' in summary.read_text(encoding='utf-8')
+    assert output.read_text(encoding='utf-8').count('macos-latest') == 2
+    monkeypatch.setenv('TARGET_SHA', 'c' * 40)
+    with pytest.raises(ValueError, match='Checkout'):
+        policy.plan()
+
+
+def test_diff_preserves_both_rename_paths_and_falls_back_on_errors(policy, monkeypatch):
+    diff = SimpleNamespace(returncode=0, stdout=b'src/qis/io.py\0docs/name.md\0')
+
+    def simulate(args, **kwargs):
+        assert '--no-renames' in args and '-z' in args
+        return diff
+
+    monkeypatch.setattr(policy.subprocess, 'run', simulate)
+    assert policy.changed_paths('b' * 40) == ['src/qis/io.py', 'docs/name.md']
+    diff.returncode = 128
+    assert policy.changed_paths('b' * 40) == []
+    assert policy.changed_paths('') == []
