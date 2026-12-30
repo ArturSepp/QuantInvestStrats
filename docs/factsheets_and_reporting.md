@@ -239,6 +239,151 @@ weights without rescaling covered assets. Factor prices, covariance matrices or
 a portfolio return regression cannot substitute for dated asset loadings and moves.
 A change to the regression span leaves these externally supplied vintages unchanged.
 
+### Return Explain
+
+Return Explain answers a monthly question. How much did the fund gain or lose relative to
+its benchmark, and which positions or exposures account for the difference? Each view
+reconciles independently to **the same net active return**. Adding the views would count
+the return four times. The earlier [four views](#four-views-of-return-attribution)
+describe the separate historical report with one full-sample regression.
+
+| Edition | Pages | What the reader can check |
+|---|---|---|
+| Executive | 1–2 | The latest return and whether the same sources contributed over the selected history |
+| Research | 1–6 | The same two pages plus holdings, Brinson, prior estimates and a holdings-based model |
+| With instrument matrix | 1–7 | Individual asset-by-factor contributions underlying the last model page |
+
+**Input contract.** Supply two funded books in one currency with one opening net asset
+value (NAV) and a common monthly valuation grid. At each close retain the preceding
+opening weights, actual gross instrument profit or loss (P&L) per opening NAV, cost
+debits, signed other entries and any valuation flags. Use simple returns in decimal
+units. Aggregate trades and valuations into the monthly ledger before the comparison.
+All effects below are unannualised.
+
+| View | Additional inputs | What the method explains |
+|---|---|---|
+| Holdings | Stable identifiers and optional display names | Booked gross P&L, fees and signed entries |
+| Brinson | Common group classification or fractional membership | Gross group effects plus a separate bridge to net |
+| Time-series regression | Joint factor moves with units and optional joint release dates | Prior intercept, prior betas times subsequent moves and residual |
+| Holdings-based factors | Asset returns, dated asset loadings, releases, moves, model return convention and cash for excess models | Effects of the opening portfolio, specific returns and the bridge to NAV |
+
+<a id="return-explain-month"></a>
+
+#### Monthly snapshot
+
+For book $j$, let $V^j_s$ denote the opening NAV and $V^j_t$ the closing NAV.
+The active return in basis points (bp) is
+
+$$
+10{,}000\left(\frac{V^P_t}{V^P_s}-\frac{V^B_t}{V^B_s}\right).
+$$
+
+Fund means portfolio $P$ and Base means benchmark $B$. A positive sign favours the fund.
+The summary shows the two books in percent and their differences in bp. Gross active
+plus signed costs and other entries gives net active. Compare each panel's total with
+that target. A gap is target minus accounted contributions before rounding. QIS rejects
+absolute discrepancies above $10^{-12}$ in decimal returns. A valuation flag can coexist
+with a zero gap.
+
+The default rows cover one month, three months, year to date and twelve months.
+Month to date and quarter to date are selectable. Coincident baselines appear once.
+Year to date requires the prior year-end mark. Supply actual closing dates for a
+non-calendar schedule. A missing baseline leaves a reason in the period result.
+Partial months require explicit selection and use to-date or custom windows.
+
+<a id="return-explain-history"></a>
+
+#### Linked history
+
+The black line shows the difference in wealth from two independently rebased NAVs,
+in percentage points (pp). Both start at one. The preceding formula uses a multiplier
+of 100 for this chart. **Last bp** is the final month's contribution. **Total pp** is
+the cumulative contribution since the baseline. Each 1 pp equals 100 bp.
+
+Apply [Frongello linking](brinson_attribution.md#multiple-periods-frongello-linking)
+to the native active effects beginning just after the selected opening. A linked
+increment is the change in its cumulative path. It includes growth of earlier effects.
+Restart the calculation at each baseline. Subtracting two points on an inception
+curve would retain the earlier wealth scale.
+
+The default view spans 36 months. Short completed histories fall back to inception
+when available. A single interval gets a history notice. **Up / n** counts native
+effects greater than $10^{-12}$ divided by available months, excluding unavailable
+estimates. This describes frequency. It supplies no test of skill.
+
+<a id="return-explain-holdings"></a>
+
+#### Holdings and booked returns
+
+Use the [booked ledger](#four-views-of-return-attribution) with actual opening positions, including
+weight drift. The research table ranks the five largest positive and five largest
+negative monthly active contributions, then adds the signed remainder. The executive
+default is three per side. Class and instrument rows partition the same gross result.
+A fee debit reduces its own book's return. A smaller fund fee helps active performance.
+Cash, funding and other signed items follow their source entries. Linked holdings
+use the **net** path, including the intervening effect of expenses on wealth.
+
+<a id="return-explain-brinson"></a>
+
+#### Allocation, selection and interaction
+
+Compute [single-period Brinson effects](brinson_attribution.md#single-period-bhb-effects)
+on gross contributions. Divide each group's contribution by opening weight. At zero
+weight use zero for its return and flag nonzero booked P&L. Interaction retains the
+balance after allocation and selection. The monthly group table shows returns and
+weights. The history table links all three effects on **gross** wealth.
+
+For each book separately, link signed costs and other entries with its net path as
+strategy and its gross path as base. Subtract the benchmark bridge from the fund
+bridge by entry. Their total equals net active less gross active. Even identical
+monthly fee rates can produce a nonzero bridge over time because each fee applies to
+a different wealth path. This also explains why a linked fee on the holdings page
+can differ from its contribution to the Brinson bridge.
+
+<a id="return-explain-regression"></a>
+
+#### Prior estimates and subsequent returns
+
+The [prior monthly regression](factor_and_backtest_significance.md#prior-monthly-regression)
+uses only rows released by the opening. Read the intercept in monthly bp, each slope
+in decimal return per move unit and each contribution in bp. The small charts show
+prior coefficients on separate scales. The pointwise 95% intervals quantify uncertainty
+in those estimates. The residual is the subsequent return left after applying the
+fit. If no fit or move is available, the known return is labelled **Unattributed**.
+
+<a id="return-explain-matf"></a>
+
+#### Opening exposures and model returns
+
+For a supplied model such as MATF, use the latest
+[loading matrix available at the opening](factor_risk_models.md#point-in-time-use-of-loadings).
+For book $j$ multiply asset weights by the corresponding loading $b_{ik,s}$ and sum
+over covered assets $C_t$. The active contribution from factor $k$ is
+
+$$
+f_{k,t}\sum_{i\in C_t}(w^P_{i,s}-w^B_{i,s})b_{ik,s}.
+$$
+
+Use the same moves and units as the loading fit. The model can disagree with prior
+return-regression betas because it uses positions and externally supplied loadings.
+Report absolute covered opening weight divided by total absolute opening weight in
+each book. A flat book has no ratio. Leave weights at their actual size.
+[Specific return and model adjustments](#four-views-of-return-attribution)
+bring model effects to the ledger basis. Specific return, regression residual and
+the NAV gap answer different questions.
+
+<a id="return-explain-instruments"></a>
+
+#### Instrument contributions by factor
+
+Each matrix cell is one instrument's term in the active factor contribution above,
+in monthly bp. Read across to reconcile gross booked P&L and down for class subtotals.
+The appendix includes instruments with opening exposure or booked P&L in either book.
+Fractional memberships appear under Multiple classes in this display. The class
+calculations use the complete membership matrix. Portfolio-level entries appear
+once below gross. Missing estimates display as n/a. A carried valuation can have
+zero booked P&L while its factor and specific returns remain unknown.
+
 ## Worked example
 
 ### Compounding is not addition
@@ -365,6 +510,36 @@ for page in pages:
     plt.close(page)
 ```
 
+### Two monthly returns checked by hand
+
+The [offline example](https://github.com/ArturSepp/QuantInvestStrats/blob/main/examples/factsheets/return_explain.py)
+uses a synthetic monthly history ending in December 2024. It sets the final two
+returns explicitly. Each opening restores 70% equity in the fund and 40% in the
+base, with the balance in bonds. The fund pays 5 bp each month. The base pays zero.
+A single supplied equity factor has loadings of one for equity and zero for bonds.
+
+| Month | Equity | Bonds | Fund net | Base net | Net active |
+|---|---:|---:|---:|---:|---:|
+| November | +2% | 0% | +1.35% | +0.80% | +55 bp |
+| December | −1% | +1% | −0.45% | +0.20% | −65 bp |
+
+November earns $0.7 \times 2\% - 0.05\% = 1.35\%$ for the fund. Across both months,
+$1.0135 \times 0.9955 - 1.008 \times 1.002 = -0.00107675$, or **−10.7675 bp**.
+Adding the monthly spreads gives −10 bp and misses the change in invested wealth.
+
+```python
+from examples.factsheets.return_explain import run_example
+
+aligned, figures, exported = run_example()
+assert len(figures) == 7
+assert aligned.regression.diagnostics.iloc[-1]["Status"] == "Fitted"
+np.testing.assert_allclose(exported["Summary"]["Net active bp"].iloc[0], -65.)
+for path in aligned.linked["2M"].values():
+    np.testing.assert_allclose(path.sum(axis=1) * 10000, [55., -10.7675], atol=1e-8)
+for figure in figures:
+    plt.close(figure)
+```
+
 ## Implementation in qis
 
 Without `file_name`, the facade returns a list of Matplotlib figures and writes no report
@@ -394,6 +569,47 @@ and tables disclose actual dates and observation counts. Alpha eligibility does 
 the standalone Sharpe sample. The appendix selects **only the first supplied benchmark**,
 before fitting a single-factor model; it does not select a benchmark by its result or take
 one coefficient from a multi-factor regression. Other pages retain their existing benchmarks.
+
+<a id="return-explain-exports"></a>
+
+### Saving Return Explain and its tables
+
+1. Call [`compute_return_explain_periods`](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/attribution/return_explain.py)
+   with two `AttributionBook` objects, `currency` and `groups`. Choose `as_of`,
+   `horizons`, `month_ends` and `custom_baselines` here.
+2. Use [`compute_holdings_factor_attribution`](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/attribution/holdings_factor.py)
+   for the same books and dates through that close. Its `available_at` maps model
+   cutoffs to releases. Pass that result as `holdings_factor` to
+   [`compute_return_explain`](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/attribution/return_explain_alignment.py).
+   The latter's `available_at` is a different input, the joint release series for
+   historical regression rows.
+3. Call [`generate_return_explain_factsheet`](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/reports/return_explain_factsheet.py)
+   with the aligned result. Select `research=True` for six figures or
+   `instrument_matrix=True` for seven. Use `history` to select a computed period.
+   Pass names keyed by ID and `use_instrument_names=True` for labels. Missing names
+   fall back to identifiers. Duplicate names retain their identifiers.
+4. Save with `qis.save_figs_to_pdf`. Each page links to related stable methodology
+   and its own section of a self-contained HTML guide. Move the PDF and the
+   versioned HTML file together. For another PDF writer call
+   `install_return_explain_guide(directory)` beside the PDF. The strategy–benchmark
+   facade accepts `return_explain_report=aligned` and `return_explain_options`.
+   Select one attribution appendix per report.
+
+Use [`return_explain_tables`](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/reports/return_explain_exports.py)
+with the same result, period, horizons and names. Pass the returned mapping to
+`save_return_explain_csv(tables, path)` for a UTF-8 ZIP or
+`save_return_explain_workbook(tables, path)` for Excel with `openpyxl`. Both use
+computed values. Excel formatting leaves stored numbers unrounded to display precision.
+
+| Tables | Keys and units |
+|---|---|
+| Summary, Periods, Monthly returns | Horizon or close and opening. Summary active effects use bp. Other returns are decimals. |
+| Positions, Matrix, Membership | Join on original ID. These tables retain the full universe, including flat names. |
+| Holdings, Asset effects, Classes, Ledger | Close and ID, class or ledger entry. Weights are fractions. Costs enter with their contribution sign. |
+| Estimates, Fit diagnostics, Fit samples, Regression | Close and parameter, prior close or status. Slopes and bounds use declared move units. |
+| Exposures, Coverage, Factor effects | Close and factor or book. Coverage retains the cutoff and release. |
+| Linked tables, Native gaps | Contributions from the selected baseline or signed discrepancies in decimal returns. Linked ledger requires booked entries. |
+| Settings, Fields | Source, units, timing, availability and blank-value rules. |
 
 ### Adding attribution to a factsheet
 

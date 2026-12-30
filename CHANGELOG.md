@@ -9,10 +9,17 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- `df_to_top_bottom_n_indicators` no longer marks top assets as bottom assets in rows with fewer
+  than `2 * num_top_assets` values. Both sides now have half of the available values, and the
+  middle one is zero. A `pd.Series` input, which raised `AttributeError`, now works.
 - Keep trailing dates with missing NAVs in pandas `returns_to_nav` results when filling
   interior gaps, including when all assets stop reporting before the end of the grid.
 - End each asset's annualisation window in `compute_pa_return` at its last observed price.
   Trailing missing prices no longer dilute returns. Observed flat periods still count.
+- `np_cumsum` accumulates along `axis=1`, its default. It returned zeros after the first column.
+- `compute_histogram_data` starts with zero instead of the first grid value divided by the sample
+  size. Shares sum to one when all observations fall within the grid.
+- `compute_histogram_data` now uses every supplied bin edge, including unevenly spaced edges.
 
 ## [6.6.0] - 2026-12-27
 

@@ -153,6 +153,52 @@ $$
 This is not an exact finite-sample Student distribution. `hac_lags=None` selects the existing
 `newey_west_lag_rule(T)` once; an explicit lag must satisfy $0\leq L<T$ and is not silently capped.
 
+### Prior monthly regression
+
+A descriptive fit uses one coefficient vector over the supplied history. For
+[Return Explain](factsheets_and_reporting.md#return-explain), each
+opening $s$ has its own estimate. The return ending at $t$ cannot affect the
+coefficients applied to that interval. The response is the monthly simple fund
+return less the monthly simple benchmark return, net of ledger entries.
+
+$$
+y_t = \widehat{\alpha}_s + \sum_k \widehat{\beta}_{k,s} f_{k,t}
+      + \varepsilon_t.
+$$
+
+The [prior estimator](https://github.com/ArturSepp/QuantInvestStrats/blob/main/src/qis/portfolio/attribution/return_explain_alignment.py)
+uses complete earlier monthly rows whose joint release is at or before $s$. The
+release is the latest availability of that row's return and all its moves. An
+unknown release excludes the row. Omitting the release series assumes availability
+at close. Changing the displayed history leaves this estimation history intact.
+
+With $N$ retained rows ordered oldest first, the weight on row $i$ is
+$w_i=(1-2/(L+1))^{N-i}$ for $i=1,\ldots,N$. The default exponentially weighted
+moving average (EWMA) span $L=36$ sets decay. The separate minimum is 36 eligible
+prior months. Both $N$ and the effective count $(\sum_i w_i)^2/\sum_i w_i^2$
+must exceed the number of coefficients including the intercept. The joint design
+must have full rank. Calendar gaps are flagged. Weight decay and lag distances
+count retained observations.
+
+The [joint HAC estimator](regression_and_hac.md#one-shared-estimator-for-means-and-regressions)
+uses weighted scores, three Bartlett lags by default, capped at $N-1$, and the
+$N/(N-k)$ correction for $k$ coefficients. This cap belongs to the joint estimator.
+The reported bounds use a normal reference and 95% pointwise coverage for each
+coefficient. Weighted $R^2$ describes the fit to the prior sample. Effective sample
+size approaches the span as more history accumulates.
+
+**Interpretation.** The intercept is estimated monthly alpha. The subsequent
+residual is the realised active return left after the intercept and factor
+contributions. For a yield move in basis points, multiply the decimal-return
+slope per basis point by the move in basis points. Scale the product by 10,000
+to display its contribution in bp. No annualisation enters the report.
+
+**Pitfall.** A coefficient interval is neither a prediction interval for the next
+return nor a simultaneous test across dates. When a fit fails, a move is missing
+or an interval is incomplete, the report leaves estimates and residual unavailable
+and assigns that month's entire known return to Unattributed. A later estimate
+never fills the gap.
+
 ### AR(1) prewhitening of the intercept score
 
 With a fixed lag count $L$, Bartlett truncation and downweighting can underestimate long-run

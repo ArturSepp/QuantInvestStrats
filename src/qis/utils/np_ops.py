@@ -137,9 +137,8 @@ def np_cumsum(a: np.ndarray, axis: int = 1) -> np.ndarray:
             result[k] = result[k-1]+a[k]
     elif axis == 1:
         result[:, 0] = a[:, 0]
-        if axis == 0:
-            for k in range(1, a.shape[1]):
-                result[:, k] = result[:, k - 1] + a[:, k]
+        for k in range(1, a.shape[1]):
+            result[:, k] = result[:, k - 1] + a[:, k]
     return result
 
 
@@ -563,13 +562,16 @@ def compute_histogram_data(a: np.ndarray,
                            x_grid: np.ndarray,
                            name: str = 'Histogram'
                            ) -> pd.Series:
+    """Return full-sample shares for bins defined by the supplied grid edges.
+
+    The first edge has value zero. Each subsequent edge labels the bin to its left.
+    Bins include their left edge and exclude their right edge, except that the last bin
+    includes both edges. Out-of-range observations remain in the denominator.
     """
-    compute histogram on defined discrete grid
-    """
-    hist_data, bin_edges = np.histogram(a=a,
-                                        bins=len(x_grid)-1,
-                                        range=(x_grid[0], x_grid[-1]))
-    hist_data = np.append(np.array(x_grid[0]), hist_data)
+    if len(x_grid) < 2:
+        raise ValueError("x_grid must contain at least two bin edges")
+    hist_data, bin_edges = np.histogram(a=a, bins=x_grid)
+    hist_data = np.append(0.0, hist_data)  # nothing is before the first grid point
     hist_data = hist_data / len(a)
     hist_data = pd.Series(hist_data, index=bin_edges, name=name)
     return hist_data

@@ -153,6 +153,9 @@ def generate_strategy_benchmark_factsheet_plt(
             for the selected pair and window. It appends four factor attribution pages.
             Alternatively pass ``attribution_report`` for a combined appendix. Its Brinson
             view replaces the default Brinson sheet when selected.
+            Pass ``return_explain_report`` from compute_return_explain for the monthly
+            snapshot and history instead. Its Brinson panel replaces the separate sheet.
+            Use ``return_explain_options`` for history, horizons, model_name and top_n.
             Set ``use_instrument_names=True`` to label holdings with the selected books'
             names. A ticker-indexed ``instrument_names`` mapping takes precedence.
             Plotting options include ``asset_tail_count``: 10 (default) or 20
@@ -163,7 +166,16 @@ def generate_strategy_benchmark_factsheet_plt(
         comparison pages are closed in pyplot but remain drawable and saveable. Other pages
         remain open for the caller to close after use; unrelated figures are left open.
     """
-    appendix = None
+    appendix = explain = None
+    if kwargs.get('return_explain_report') is not None:
+        from qis.portfolio.reports.return_explain_factsheet import (
+            generate_return_explain_factsheet, take_return_explain,
+        )
+        portfolios = multi_portfolio_data.portfolio_datas
+        explain, explain_options = take_return_explain(
+            kwargs, [portfolios[strategy_idx], portfolios[benchmark_idx]],
+            time_period or qis.get_time_period(portfolios[0].nav))
+        add_brinson_attribution = False
     if kwargs.get('attribution_report') is not None:
         from qis.portfolio.reports.attribution_factsheet import (
             append_attribution, take_attribution,
@@ -740,6 +752,8 @@ def generate_strategy_benchmark_factsheet_plt(
         figs.extend(generate_holdings_factor_factsheet(factor_report))
     if appendix is not None:
         append_attribution(figs, appendix, options)
+    if explain is not None:
+        figs.extend(generate_return_explain_factsheet(explain, **explain_options))
     return figs
 
 

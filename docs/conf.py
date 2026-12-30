@@ -196,7 +196,28 @@ SIGNAL_FUNCTION_METHODOLOGY = {
         'Joint score attribution by eligibility sleeve',
         'model_layer_attribution.html#joint-score-attribution-by-eligibility-sleeve'),
 }
-autosummary_context = {'signal_methodology': SIGNAL_FUNCTION_METHODOLOGY}
+RETURN_EXPLAIN_METHODOLOGY = {
+    'qis.portfolio.attribution.return_explain.compute_return_explain_periods': (
+        'Periods and linked wealth', 'factsheets_and_reporting.html#return-explain-history'),
+    'qis.portfolio.attribution.holdings_factor.compute_holdings_factor_attribution': (
+        'Opening exposures', 'factsheets_and_reporting.html#return-explain-matf'),
+    'qis.portfolio.attribution.return_explain_alignment.compute_prior_factor_regression': (
+        'Prior monthly regression',
+        'factor_and_backtest_significance.html#prior-monthly-regression'),
+    'qis.portfolio.attribution.return_explain_alignment.compute_return_explain': (
+        'Four views of one net return', 'factsheets_and_reporting.html#return-explain-month'),
+    'qis.portfolio.reports.return_explain_factsheet.generate_return_explain_factsheet': (
+        'Return Explain', 'factsheets_and_reporting.html#return-explain'),
+    'qis.portfolio.reports.return_explain_factsheet.install_return_explain_guide': (
+        'Saving the report', 'factsheets_and_reporting.html#return-explain-exports'),
+    **{f'qis.portfolio.reports.return_explain_exports.{name}': (
+        'Exported tables', 'factsheets_and_reporting.html#return-explain-exports')
+       for name in ('return_explain_tables', 'save_return_explain_csv',
+                    'save_return_explain_workbook')},
+}
+autosummary_context = {
+    'signal_methodology': {**SIGNAL_FUNCTION_METHODOLOGY, **RETURN_EXPLAIN_METHODOLOGY}
+}
 
 # the handbook chapters that derive the formulas behind each core capability; the API page links
 # to them so that a reader of a signature is one click from its methodology
@@ -344,10 +365,20 @@ def _write_api_index() -> None:
                                         count_label='exported'))
 
     lines.append(EXPLICIT_HEADING)
-    lines.append("Signal history and score attribution\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\n")
-    lines.append(".. autosummary::\n   :toctree: generated\n   :nosignatures:\n"
-                 "   :template: autosummary/signal_function.rst\n\n")
-    lines.extend(f"   {name}\n" for name in SIGNAL_FUNCTION_METHODOLOGY)
+    for title, methods in [('Signal history and score attribution', SIGNAL_FUNCTION_METHODOLOGY),
+                           ('Return Explain', RETURN_EXPLAIN_METHODOLOGY)]:
+        lines.append(f"{title}\n{'~' * len(title)}\n\n")
+        lines.append(".. autosummary::\n   :toctree: generated\n   :nosignatures:\n"
+                     "   :template: autosummary/signal_function.rst\n\n")
+        lines.extend(f"   {name}\n" for name in methods)
+        lines.append("\n")
+    lines.append(".. autosummary::\n   :toctree: generated\n   :nosignatures:\n\n")
+    for module, names in [
+            ('holdings_factor', ('AttributionBook', 'FactorAttributionLeg',
+                                 'HoldingsFactorAttribution')),
+            ('return_explain', ('AttributionPeriod', 'ReturnExplainPeriods')),
+            ('return_explain_alignment', ('PriorFactorRegression', 'ReturnExplain'))]:
+        lines.extend(f"   qis.portfolio.attribution.{module}.{name}\n" for name in names)
     lines.append("\n")
     for module_name, chapters in EXPLICIT_MODULES.items():
         lines.extend(_autosummary_block(names=_explicit_names(module_name), underline='~',
