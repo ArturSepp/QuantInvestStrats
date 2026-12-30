@@ -7,6 +7,12 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- Load database settings with safe YAML parsing and handle tables without an extra
+  SQL index column. The SQLAlchemy 2 truncate-and-append path now quotes identifiers
+  and runs both operations in one transaction so PostgreSQL can roll back a failed append.
+
 ## [6.6.1] - 2026-12-30
 
 ### Added

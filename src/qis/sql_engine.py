@@ -39,19 +39,20 @@ def save_df_dict_to_sql(engine: Engine,
             if index_col is not None:
                 df = df.reset_index(names=index_col)
             if if_exists == "truncate-append":
-                schema_str = f"{schema}." if schema else ""
-                with engine.connect() as con:
-                    statement = text(f"TRUNCATE TABLE {schema_str}{table_name}_{key}")
-                    con.execute(statement)
-                    con.commit()
-                df.to_sql(
-                    f"{table_name}_{key}",
-                    engine,
-                    schema=schema,
-                    if_exists='append',
-                    method='multi',
-                    chunksize=1000
-                )
+                name = f"{table_name}_{key}"
+                # On PostgreSQL a failed append must roll back the truncate as well.
+                with engine.begin() as con:
+                    quote = con.dialect.identifier_preparer.quote
+                    target = f"{quote(schema)}.{quote(name)}" if schema else quote(name)
+                    con.execute(text(f"TRUNCATE TABLE {target}"))
+                    df.to_sql(
+                        name,
+                        con,
+                        schema=schema,
+                        if_exists='append',
+                        method='multi',
+                        chunksize=1000
+                    )
             else:
                 df.to_sql(f"{table_name}_{key}", engine, schema=schema, if_exists=if_exists)
 
