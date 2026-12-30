@@ -191,6 +191,7 @@ the PNG, supporting CSVs and metadata through `qis.local_path`; explicit `output
 | File | What it shows |
 |---|---|
 | [holdings_alpha_coverage.py](factsheets/holdings_alpha_coverage.py) | Offline strict/proxy-assisted quarterly factsheets with bounded dust, explicit proxy mapping, coverage audit and unchanged NAV/units/weights. Six-year rolling inference. |
+| [return_explain.py](factsheets/return_explain.py) | [Return Explain](../docs/factsheets_and_reporting.md#return-explain) on synthetic monthly books. Compare holdings, Brinson, prior regression and factor exposures against the same net active return. Check two months by hand and export the seven-page PDF, offline guide, CSVs and optional workbook. |
 | [strategy.py](factsheets/strategy.py) | Generates a volatility-parity strategy factsheet, including the default [Drawdown analysis page](../docs/drawdowns.md#strategy-returns-during-benchmark-drawdowns) comparing strategy and benchmark returns over benchmark loss episodes. |
 | `strategy_benchmark.py` | Strategy vs benchmark; `Locals.PAIRED_INFERENCE` produces the default-on paired Sharpe / marginal holdings-alpha page before Brinson. VolParity minus EqualWeight, common market reference SPY, monthly sampling and explicit zero cash. |
 | `multi_assets.py` | `generate_multi_asset_factsheet` on an asset-class universe. |

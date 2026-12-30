@@ -60,6 +60,11 @@ def _install_guide(path, data):
         temporary.unlink(missing_ok=True)
 
 
+def _companion_name(html):
+    """Derive a safe, relative target from the exact guide bytes embedded by a report."""
+    return f"qis-methods-{sha256(html).hexdigest()[:12]}.html"
+
+
 class SignalPdfPages(PdfPages):
     """Link each figure to Read the Docs and to a shared HTML file beside the PDF."""
 
@@ -75,6 +80,11 @@ class SignalPdfPages(PdfPages):
             url = figure.get_url() if hasattr(figure, "get_url") else None
             if not url or not url.startswith(GUIDE + "#"):
                 if self._allow_untagged:
+                    # Reports that lay out their own links travel with their HTML content.
+                    # Resolve the destination only once the caller chooses a PDF path.
+                    html = getattr(figure, "_qis_offline_guide", None)
+                    if isinstance(html, bytes):
+                        _install_guide(self._directory / _companion_name(html), html)
                     return super().savefig(figure, bbox_inches=bbox_inches, **kwargs)
                 raise ValueError("Signal report page has no documentation topic")
             topic = url.partition("#")[2]
