@@ -2,7 +2,7 @@ name: Required checks
 on:
   workflow_call:
   pull_request:
-    branches: [main]
+    branches: [ARTURDESKTOP/qis-stage2-base-20261230]
   workflow_dispatch:
 permissions:
   contents: read
