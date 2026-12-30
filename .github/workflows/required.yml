@@ -49,8 +49,8 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
     with:
-      # Observation only. Switch to routine after comparing full trials on main.
-      profile: observe
+      # Only allowlisted Markdown-only PRs omit macOS. All other events run in full.
+      profile: routine
   docs:
     uses: ./.github/workflows/docs.yml
   static:

@@ -218,7 +218,7 @@ def test_default_and_non_pr_events_keep_both_macos_shards(policy):
         assert policy.profiles(event, 'routine', ['README.md']) == ('full', 'full')
     assert policy.profiles('pull_request', 'routine', []) == ('full', 'full')
     required = _workflow('required')['jobs']
-    assert required['ci']['with']['profile'] == 'observe'
+    assert required['ci']['with']['profile'] == 'routine'
     assert required['required']['if'] == 'always()'
     assert 'ci' in required['required']['needs']
     assert _workflow('ci')[True]['workflow_call']['inputs']['profile']['default'] == 'full'
@@ -274,7 +274,8 @@ def test_planner_records_profile_and_requires_exact_checkout(policy, monkeypatch
     output = tmp_path / 'output'
     summary = tmp_path / 'summary'
     for key, value in {
-        'TARGET_SHA': sha, 'GITHUB_EVENT_NAME': 'pull_request', 'PROFILE': 'observe',
+        'TARGET_SHA': sha, 'GITHUB_EVENT_NAME': 'pull_request',
+        'PROFILE': _workflow('required')['jobs']['ci']['with']['profile'],
         'BASE_SHA': 'b' * 40, 'GITHUB_OUTPUT': str(output), 'GITHUB_STEP_SUMMARY': str(summary),
         'LIVE': 'false',
     }.items():
@@ -282,8 +283,11 @@ def test_planner_records_profile_and_requires_exact_checkout(policy, monkeypatch
     monkeypatch.setattr(policy.subprocess, 'check_output', lambda *a, **kw: sha + '\n')
     monkeypatch.setattr(policy, 'changed_paths', lambda base: ['CHANGELOG.md'])
     policy.plan()
-    assert 'Proposed **routine**, running **full**' in summary.read_text(encoding='utf-8')
-    assert output.read_text(encoding='utf-8').count('macos-latest') == 2
+    assert 'Proposed **routine**, running **routine**' in summary.read_text(encoding='utf-8')
+    cells = output.read_text(encoding='utf-8')
+    assert cells.count('ubuntu-latest') == 8
+    assert cells.count('windows-latest') == 5
+    assert 'macos-latest' not in cells
     monkeypatch.setenv('TARGET_SHA', 'c' * 40)
     with pytest.raises(ValueError, match='Checkout'):
         policy.plan()
