@@ -135,9 +135,16 @@ jobs:
           path: ${{ runner.temp }}/pending-upload/
           if-no-files-found: error
           retention-days: 30
-  publish:
+  full-ci:
     needs: validate
-    if: needs.validate.outputs.publish == 'true'
+    if: needs.validate.outputs.sha != ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      profile: full
+      revision: ${{ needs.validate.outputs.sha }}
+  publish:
+    needs: [validate, full-ci]
+    if: needs.validate.outputs.publish == 'true' && needs.full-ci.result == 'success' && needs.validate.outputs.sha != '' && needs.full-ci.outputs.verified_sha == needs.validate.outputs.sha
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -182,8 +189,8 @@ jobs:
         with:
           skip-existing: false
   release-page:
-    needs: [validate, publish]
-    if: always() && inputs.github_release && needs.validate.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+    needs: [validate, full-ci, publish]
+    if: always() && inputs.github_release && needs.validate.result == 'success' && needs.full-ci.result == 'success' && needs.validate.outputs.sha != '' && needs.full-ci.outputs.verified_sha == needs.validate.outputs.sha && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
