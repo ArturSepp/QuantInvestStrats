@@ -109,7 +109,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2]
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,7 +131,7 @@ jobs:
       # A shard cannot enforce the package-wide floor. The combined report below does.
       run: >-
         uv run --no-sync pytest -p ci_test_suites --ci-suite numerical
-        --ci-shard ${{ matrix.shard }} --ci-shards 2
+        --ci-shard ${{ matrix.shard }} --ci-shards 3
         --cov=qis --cov-report= --cov-fail-under=0
         --durations=20 -o faulthandler_timeout=300
 
@@ -145,6 +145,7 @@ jobs:
         if-no-files-found: error
         retention-days: 7
 
+  # The Linux plot shard also covers the explicitly selected PDF and export examples.
   rendering:
     name: pytest (${{ matrix.suite }}, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
@@ -172,7 +173,7 @@ jobs:
         python-version: "3.12"
     - name: Sync the core rendering environment
       run: uv sync --group test ${{ (github.event.schedule == '37 3 * * *' || inputs.live_dependencies) && env.LIVE_UPGRADE_ARGS || '--locked' }}
-    - name: Run rendering shard with coverage
+    - name: Run rendering and example tests with coverage
       env:
         COVERAGE_FILE: ${{ runner.temp }}/coverage-data/.coverage.${{ matrix.suite }}-${{ matrix.shard }}
       run: >-
@@ -211,7 +212,6 @@ jobs:
       continue-on-error: true
       with:
         pattern: ci-coverage-*
-        merge-multiple: true
         path: ${{ runner.temp }}/coverage-data
     - name: Wait before retrying artifact download
       if: steps.artifact_read_retry_v1_1.outcome == 'failure'
@@ -224,7 +224,6 @@ jobs:
       if: steps.artifact_read_retry_v1_1.outcome == 'failure'
       with:
         pattern: ci-coverage-*
-        merge-multiple: true
         path: ${{ runner.temp }}/coverage-data
     - name: Wait before final artifact download attempt
       if: steps.artifact_read_retry_v1_1_retry.outcome == 'failure'
@@ -236,12 +235,12 @@ jobs:
       if: steps.artifact_read_retry_v1_1_retry.outcome == 'failure'
       with:
         pattern: ci-coverage-*
-        merge-multiple: true
         path: ${{ runner.temp }}/coverage-data
 
     - name: Combine every shard and enforce the existing package-wide floor
       run: |
-        uv run --no-sync coverage combine "${{ runner.temp }}/coverage-data"
+        uv run --no-sync python -c 'import ci_platform, sys; ci_platform.check_coverage(sys.argv[1])' "$RUNNER_TEMP/coverage-data"
+        uv run --no-sync coverage combine "$RUNNER_TEMP"/coverage-data/ci-coverage-*
         uv run --no-sync coverage report --skip-covered
 
   wheel:

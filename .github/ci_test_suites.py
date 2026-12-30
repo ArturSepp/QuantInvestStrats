@@ -47,16 +47,35 @@ FACTSHEET_TESTS = {
 }
 
 
+# Run these end-to-end demonstrations with the single Linux plot shard. Keep
+# reference calculations, statistical tests and unknown parameters in core.
+EXAMPLE_IDS = {
+    'tests/test_examples.py::test_offline_example_runs'
+    f'[factsheets/{report}_reporting_frequencies.py-{frequency}]'
+    for report in ('multi_assets', 'multi_strategy', 'strategy_benchmark')
+    for frequency in ('daily', 'weekly', 'monthly', 'quarterly')
+} | {
+    'tests/significance_example_test.py::test_export_uses_yaml_or_explicit_override[False]',
+    'tests/significance_example_test.py::test_export_uses_yaml_or_explicit_override[True]',
+}
+
+
 def canonical_nodeid(nodeid):
     """Remove checkout/site-packages prefixes, including Windows path separators."""
     path, separator, test = nodeid.partition('::')
     path = path.replace('\\', '/').rsplit('qis/', 1)[-1]
+    # pytest escapes the backslashes in parameter IDs produced from Windows Paths.
+    if path == 'tests/test_examples.py' and test.startswith('test_offline_example_runs['):
+        test = test.replace('\\\\', '/').replace('\\', '/')
     return path + separator + test
 
 
 def suite_for(nodeid):
     """Assign explicit rendering cases; keep every other test in the full matrix."""
-    path, _, test = canonical_nodeid(nodeid).partition('::')
+    canonical = canonical_nodeid(nodeid)
+    if canonical in EXAMPLE_IDS:
+        return 'plots'
+    path, _, test = canonical.partition('::')
     name = test.split('[', 1)[0]
     if path.startswith('plots/tests/') and path.rsplit('/', 1)[-1] in PLOT_FILES:
         return 'plots'

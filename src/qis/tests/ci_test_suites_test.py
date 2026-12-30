@@ -41,6 +41,73 @@ def test_mixed_module_numerical_contracts_keep_full_matrix(nodeid):
     assert routing.suite_for('src/qis/' + nodeid) == 'numerical'
 
 
+def test_only_known_export_and_pdf_examples_leave_the_core_matrix():
+    prefix = 'tests/test_examples.py::test_offline_example_runs'
+    export = 'tests/significance_example_test.py::test_export_uses_yaml_or_explicit_override'
+    assert len(routing.EXAMPLE_IDS) == 14
+    for nodeid in routing.EXAMPLE_IDS:
+        assert routing.suite_for('src/qis/' + nodeid) == 'plots'
+        assert _select([nodeid], 'numerical') == []
+        assert _select([nodeid], 'plots') == [nodeid]
+    pdf = f'{prefix}[factsheets/multi_assets_reporting_frequencies.py-daily]'
+    assert pdf in routing.EXAMPLE_IDS
+    assert {f'{export}[False]', f'{export}[True]'} <= routing.EXAMPLE_IDS
+    for slash in ('\\', '\\\\'):
+        windows = 'C:\\site-packages\\qis\\' + pdf.replace('factsheets/', 'factsheets' + slash)
+        assert routing.canonical_nodeid(windows) == pdf
+        assert routing.suite_for(windows) == 'plots'
+    for item in (
+        pdf.replace('daily', 'new'), pdf.replace('multi_assets', 'future'),
+        pdf.replace('offline_example_runs', 'example_parses'), f'{export}[new]',
+        'tests/significance_example_test.py::test_bootstrap_families_share_one_generated_index_matrix',
+        'tests/significance_example_test.py::test_analytic_example_matches_independent_references',
+        'tests/documentation_examples_test.py::test_documentation_examples_execute[docs/gallery.md]',
+    ):
+        assert routing.suite_for(item) == 'numerical'
+
+
+def test_coverage_inventory_matches_actual_source_and_artifact_matrices(policy):
+    jobs = _ci_jobs()
+    extras = jobs['test-extras']['strategy']['matrix']['shard']
+    rendering = jobs['rendering']['strategy']['matrix']['include']
+    names = [f'numerical-{i}' for i in extras]
+    names += [f"{cell['suite']}-{cell['shard']}" for cell in rendering]
+    assert Counter(names) == Counter(policy.COVERAGE_SHARDS)
+    for job in ('wheel-tests', 'lowest-dependencies'):
+        cells = jobs[job]['strategy']['matrix']['include']
+        assert Counter((c['suite'], c['shard'], c['shards']) for c in cells) == Counter(
+            [('numerical', 0, 2), ('numerical', 1, 2)]
+            + [(c['suite'], c['shard'], c['shards']) for c in rendering])
+    steps = jobs['coverage']['steps']
+    downloads = [s['with'] for s in steps if 'download-artifact' in s.get('uses', '')]
+    assert downloads and all(s['pattern'] == 'ci-coverage-*' and not s.get('merge-multiple')
+                             for s in downloads)
+    command = next(s['run'] for s in steps if 'coverage combine' in s.get('run', ''))
+    assert command.index('check_coverage') < command.index('coverage combine')
+    assert 'coverage report --skip-covered' in command
+
+
+@pytest.mark.parametrize('missing', ['artifact', 'file', 'empty', 'extra'])
+def test_coverage_gate_requires_each_selected_shard(policy, tmp_path, missing):
+    for name in policy.COVERAGE_SHARDS:
+        folder = tmp_path / f'ci-coverage-{name}'
+        folder.mkdir()
+        data = folder / f'.coverage.{name}'
+        data.write_bytes(b'coverage')
+    policy.check_coverage(tmp_path)
+    if missing == 'artifact':
+        folder.rename(tmp_path / 'unrelated')
+    elif missing == 'file':
+        data.unlink()
+    elif missing == 'empty':
+        data.write_bytes(b'')
+    else:
+        (folder / '.coverage.unexpected').write_bytes(b'extra')
+    with pytest.raises(ValueError, match='coverage'):
+        policy.check_coverage(tmp_path)
+
+
+
 def test_explicit_rendering_selectors_name_existing_tests():
     source = PLUGIN.parents[1] / 'src' / 'qis'
     for filename in routing.PLOT_FILES:
@@ -65,7 +132,7 @@ def test_explicit_rendering_selectors_name_existing_tests():
 def test_partition_is_stable_across_checkout_and_wheel_paths(nodeid, suite):
     for prefix in ('src/qis/', 'C:\\site-packages\\qis\\', '/tmp/checkout/src/qis/'):
         assert routing.suite_for(prefix + nodeid) == suite
-        for count in (2, 5):
+        for count in (2, 3, 4, 5):
             assert routing.shard_for(prefix + nodeid, count) == routing.shard_for(nodeid, count)
 
 
@@ -96,7 +163,7 @@ def test_partitions_cover_every_item_once_and_default_pytest_stays_whole():
     assert _select(nodeids) == nodeids
 
 
-@pytest.mark.parametrize('count', [2, 5])
+@pytest.mark.parametrize('count', [2, 3, 4, 5])
 def test_numerical_shards_cover_the_unsplit_suite_once(count):
     nodeids = [f'src/qis/perfstats/tests/returns_numpy_test.py::test_return[{n}]'
                for n in range(200)]
@@ -132,10 +199,10 @@ def test_every_supported_matrix_cell_runs_all_numerical_shards(policy):
 def test_extras_and_installed_wheel_keep_complete_numerical_coverage():
     jobs = _ci_jobs()
     extras = jobs['test-extras']
-    assert extras['strategy']['matrix']['shard'] == [0, 1]
+    assert extras['strategy']['matrix']['shard'] == [0, 1, 2]
     execute = next(step for step in extras['steps'] if step.get('name') ==
                    'Run numerical tests with coverage')
-    assert '--ci-shard ${{ matrix.shard }} --ci-shards 2' in execute['run']
+    assert '--ci-shard ${{ matrix.shard }} --ci-shards 3' in execute['run']
     assert execute['env']['COVERAGE_FILE'].endswith('.coverage.numerical-${{ matrix.shard }}')
     upload = next(step['with'] for step in extras['steps'] if step.get('name') ==
                   'Retain numerical coverage')
