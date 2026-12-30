@@ -4,6 +4,28 @@ import json
 import os
 import re
 import subprocess
+from pathlib import Path
+
+
+# Both PR profiles and full validation collect the same Linux coverage evidence.
+COVERAGE_SHARDS = (
+    'numerical-0', 'numerical-1', 'numerical-2', 'plots-0', 'factsheets-0', 'factsheets-1',
+)
+
+
+def check_coverage(directory):
+    """Require one non-empty data file from each expected artifact before combining."""
+    root = Path(directory)
+    expected = {f"ci-coverage-{name}" for name in COVERAGE_SHARDS}
+    found = {path.name for path in root.glob("ci-coverage-*")}
+    if found != expected:
+        raise ValueError(f"Unexpected coverage inventory: {sorted(found ^ expected)}")
+    for name in COVERAGE_SHARDS:
+        folder = root / f"ci-coverage-{name}"
+        data = folder / f".coverage.{name}"
+        if (list(folder.glob(".coverage.*")) != [data] or not data.is_file()
+                or not data.stat().st_size):
+            raise ValueError(f"Missing, empty or unexpected coverage data in {folder.name}")
 
 
 def profiles(event, requested, paths):
