@@ -7,7 +7,7 @@ read and write a dict of DataFrames through a SQLAlchemy engine, one table per d
 
 import pandas as pd
 import yaml
-from sqlalchemy import create_engine, Engine
+from sqlalchemy import create_engine, Engine, text
 from pathlib import Path
 from qis.file_utils import timer, INDEX_COLUMN
 from enum import Enum
@@ -17,7 +17,7 @@ from typing import Dict, Union, NamedTuple, Optional, Literal, List
 def get_engine(path: str = 'AWS_POSTGRES') -> Engine:
     full_file_path = Path(__file__).parent.joinpath('settings.yaml')
     with open(full_file_path) as settings:
-        settings_data = yaml.load(settings, Loader=yaml.Loader)
+        settings_data = yaml.safe_load(settings)
     path = settings_data[path]
     engine = create_engine(path)
     return engine
@@ -41,7 +41,7 @@ def save_df_dict_to_sql(engine: Engine,
             if if_exists == "truncate-append":
                 schema_str = f"{schema}." if schema else ""
                 with engine.connect() as con:
-                    statement = f"TRUNCATE TABLE {schema_str}{table_name}_{key}"
+                    statement = text(f"TRUNCATE TABLE {schema_str}{table_name}_{key}")
                     con.execute(statement)
                     con.commit()
                 df.to_sql(
@@ -74,7 +74,7 @@ def load_df_dict_from_sql(engine: Engine,
         df = pd.read_sql_table(table_name=f"{table_name}_{key}", con=engine, schema=schema,
                                index_col=index_col,
                                columns=columns)
-        if drop_sql_index:
+        if drop_sql_index and 'index' in df.columns:
             df = df.drop('index', axis=1)
             #  df[index_col] = pd.to_datetime(df[index_col])
             #  df = df.set_index(index_col, drop=True)
