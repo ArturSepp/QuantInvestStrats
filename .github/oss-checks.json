@@ -59,6 +59,10 @@
     "pinned downstream consumer integrations"
   ],
   "lint_changed_lines": true,
+  "impact": {
+    "force_full": false,
+    "portable_utilities": ["src/qis/utils/df_str.py"]
+  },
   "required_jobs": [
     "preflight",
     "ci",

@@ -2,6 +2,7 @@
 
 import ast
 import importlib.util
+import json
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
@@ -285,7 +286,7 @@ def test_default_and_non_pr_events_keep_both_macos_shards(policy):
         assert policy.profiles(event, 'routine', ['README.md']) == ('full', 'full')
     assert policy.profiles('pull_request', 'routine', []) == ('full', 'full')
     required = _workflow('required')['jobs']
-    assert required['ci']['with']['profile'] == 'routine'
+    assert required['ci']['with']['profile'] == 'observe'
     assert required['required']['if'] == 'always()'
     assert 'ci' in required['required']['needs']
     assert _workflow('ci')[True]['workflow_call']['inputs']['profile']['default'] == 'full'
@@ -333,7 +334,8 @@ def test_release_and_nightly_require_locked_full_ci():
     nightly = _workflow('nightly')
     assert nightly[True]['schedule'] == [{'cron': '37 15 * * *'}]
     assert nightly['jobs']['locked']['uses'] == './.github/workflows/required.yml'
-    assert "github.event.schedule == '37 3 * * *'" in ci['jobs']['lowest-dependencies']['if']
+    plan = ci['jobs']['plan']['steps'][-1]
+    assert "github.event.schedule == '37 3 * * *'" in plan['env']['DEFAULT_FLOORS']
 
 
 def test_planner_records_profile_and_requires_exact_checkout(policy, monkeypatch, tmp_path):
@@ -350,11 +352,11 @@ def test_planner_records_profile_and_requires_exact_checkout(policy, monkeypatch
     monkeypatch.setattr(policy.subprocess, 'check_output', lambda *a, **kw: sha + '\n')
     monkeypatch.setattr(policy, 'changed_paths', lambda base: ['CHANGELOG.md'])
     policy.plan()
-    assert 'Proposed **routine**, running **routine**' in summary.read_text(encoding='utf-8')
+    assert 'Proposed **routine**, running **full**' in summary.read_text(encoding='utf-8')
     cells = output.read_text(encoding='utf-8')
     assert cells.count('ubuntu-latest') == 8
     assert cells.count('windows-latest') == 5
-    assert 'macos-latest' not in cells
+    assert cells.count('macos-latest') == 2
     monkeypatch.setenv('TARGET_SHA', 'c' * 40)
     with pytest.raises(ValueError, match='Checkout'):
         policy.plan()
@@ -372,3 +374,190 @@ def test_diff_preserves_both_rename_paths_and_falls_back_on_errors(policy, monke
     diff.returncode = 128
     assert policy.changed_paths('b' * 40) == []
     assert policy.changed_paths('') == []
+    diff.returncode = 0
+    diff.stdout = b'README.md'
+    assert policy.changed_paths('b' * 40) == []
+
+
+def _config():
+    return json.loads(PLUGIN.with_name('oss-checks.json').read_text(encoding='utf-8'))
+
+
+@pytest.mark.parametrize(('paths', 'scope', 'audit', 'api', 'proposal'), [
+    (['README.md', 'AGENTS.md', 'docs/guide.md'], {'docs'}, False, False, 'routine'),
+    (['src/qis/utils/df_str.py'], {'utility'}, False, True, 'routine'),
+    (['src/qis/perfstats/returns.py'], {'numerical'}, False, True, 'full'),
+    (['src/qis/portfolio/risk/risk_model.py'], {'numerical'}, False, True, 'full'),
+    (['src/qis/api.py', 'src/qis/__init__.py'], {'public-api'}, False, True, 'full'),
+    (['src/qis/plots/bars.py'], {'rendering'}, False, True, 'full'),
+    (['examples/demo.py'], {'rendering'}, False, False, 'full'),
+    (['src/qis/portfolio/reports/export.py', 'docs/foo.md'],
+     {'rendering', 'docs'}, False, True, 'full'),
+    (['src/qis/utils/df_str.py', 'src/qis/models/example.py'],
+     {'utility', 'numerical'}, False, True, 'full'),
+    (['pyproject.toml', 'uv.lock'], {'infrastructure'}, True, True, 'full'),
+    (['.github/workflows/ci.yml', 'tools/tests/test_ci.py'],
+     {'infrastructure'}, True, True, 'full'),
+    (['src/qis/utils/tests/new_test.py'], {'tests'}, False, False, 'full'),
+    (['unexpected.file', 'README.md'], {'unknown', 'docs'}, True, True, 'full'),
+    ([], {'unknown'}, True, True, 'full'),
+])
+def test_impact_union(policy, paths, scope, audit, api, proposal):
+    plan = policy.impact(paths, _config()['impact'])
+    assert set(plan['scope']) == scope
+    assert plan['dependencies'] is audit
+    assert plan['api'] is api
+    assert plan['floors'] is audit
+    assert plan['proposal'] == proposal
+    assert plan == policy.impact(list(reversed(paths)) + paths, _config()['impact'])
+
+
+def test_force_full_and_untrusted_inputs(policy):
+    config = _config()['impact']
+    forced = policy.impact(['README.md'], {**config, 'force_full': True})
+    assert forced['proposal'] == 'full'
+    assert forced['dependencies'] and forced['api'] and forced['floors']
+    for path in ('docs/../unsafe.md', 'docs/evil\npath.md', 'src/unknown.py', 'conftest.py'):
+        assert policy.impact([path], config)['dependencies']
+    for bad in ('false', 0, None):
+        with pytest.raises(ValueError):
+            policy.impact(['README.md'], {**config, 'force_full': bad})
+
+
+def test_preflight_extends_shared_flags_and_final_gate_rechecks_them(policy):
+    sha = 'a' * 40
+    config = _config()
+    plan = policy.impact(['README.md'], config['impact'])
+    outputs = policy.preflight_outputs(plan, sha, 'false', 'false')
+    needs = {name: {'result': 'success'} for name in config['required_jobs']}
+    needs['preflight']['outputs'] = outputs
+    needs['ci']['outputs'] = {'verified_sha': sha}
+    needs.update(audit={'result': 'skipped'}, downstream={'result': 'skipped'})
+    policy.validate_required(needs, config, plan, sha)
+    for name in needs:
+        with pytest.raises(ValueError):
+            policy.validate_required({k: v for k, v in needs.items() if k != name},
+                                     config, plan, sha)
+    for invalid in ('', 'False', 'yes', None):
+        with pytest.raises(ValueError):
+            policy.preflight_outputs(plan, sha, invalid, 'false')
+    stronger = policy.preflight_outputs(plan, sha, 'true', 'true')
+    assert stronger['api'] == stronger['dependencies'] == 'true'
+    needs['preflight']['outputs'] = stronger
+    with pytest.raises(ValueError):
+        policy.validate_required(needs, config, plan, sha)
+    needs['audit']['result'] = needs['downstream']['result'] = 'success'
+    policy.validate_required(needs, config, plan, sha)
+    for key in outputs:
+        needs['preflight']['outputs'] = {**stronger, key: 'broken'}
+        with pytest.raises(ValueError):
+            policy.validate_required(needs, config, plan, sha)
+    needs['preflight']['outputs'] = outputs
+    with pytest.raises(ValueError):
+        policy.validate_required(needs, config, policy.impact(['uv.lock'], config['impact']), sha)
+    needs['audit']['result'] = needs['downstream']['result'] = 'skipped'
+    needs['ci']['outputs']['verified_sha'] = 'b' * 40
+    with pytest.raises(ValueError):
+        policy.validate_required(needs, config, plan, sha)
+
+
+def test_receipts_cover_every_selected_shard(policy):
+    sha = 'a' * 40
+    for floors in (False, True):
+        inventory = policy.inventory(policy.matrix('full'), floors)
+        jobs = _ci_jobs()
+        assert set(inventory) == {'test', 'test-extras', 'rendering', 'wheel-tests'} | (
+            {'lowest-dependencies'} if floors else set())
+        for job, cells in inventory.items():
+            workflow = jobs[job]
+            assert workflow['steps'][-1]['id'] == 'receipt'
+            assert 'receipt()' in workflow['steps'][-1]['run']
+            outputs = {policy.cell_key(cell): sha for cell in cells}
+            assert set(outputs) == set(workflow['outputs'])
+            assert len(outputs) == len(cells)
+            for key in outputs:
+                assert workflow['outputs'][key] == '$' + '{{ steps.receipt.outputs.' + key + ' }}'
+            policy.check_receipts(outputs, cells, sha)
+            for key in outputs:
+                for invalid in ('', 'skipped', 'cancelled', 'b' * 40):
+                    with pytest.raises(ValueError):
+                        policy.check_receipts({**outputs, key: invalid}, cells, sha)
+                with pytest.raises(ValueError):
+                    policy.check_receipts({k: v for k, v in outputs.items() if k != key},
+                                          cells, sha)
+
+
+@pytest.mark.parametrize(('paths', 'floors', 'consumers'), [
+    (['docs/guide.md'], False, False),
+    (['src/qis/utils/df_str.py'], False, True),
+    (['src/qis/plots/deleted.py', 'docs/new.md'], False, True),
+    (['pyproject.toml'], True, True),
+    ([], True, True),
+])
+def test_workflow_outputs_end_to_end(policy, monkeypatch, tmp_path, paths, floors, consumers):
+    sha = 'a' * 40
+    summary = tmp_path / 'summary'
+    output = tmp_path / 'output'
+    for key, value in {
+        'TARGET_SHA': sha, 'GITHUB_SHA': sha, 'GITHUB_EVENT_NAME': 'pull_request',
+        'PROFILE': 'observe', 'BASE_SHA': 'b' * 40, 'DEFAULT_FLOORS': 'false',
+        'GITHUB_OUTPUT': str(output), 'GITHUB_STEP_SUMMARY': str(summary),
+        'LIVE': 'false', 'API': 'false', 'DEPENDENCIES': 'false',
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(policy.subprocess, 'check_output', lambda *a, **kw: sha)
+    monkeypatch.setattr(policy, 'changed_paths', lambda base: paths)
+
+    def run_step(step):
+        output.write_text('', encoding='utf-8')
+        step()
+        return dict(line.split('=', 1) for line in output.read_text(encoding='utf-8').splitlines())
+
+    impact = run_step(policy.preflight)
+    plan = run_step(policy.plan)
+    assert plan['floors'] == impact['dependencies'] == str(floors).lower()
+    assert impact['api'] == str(consumers).lower()
+    assert json.loads(plan['cells']) == policy.matrix('full')
+    report = summary.read_text(encoding='utf-8')
+    assert all(path in report for path in paths)
+    ci = {name: {'result': 'success'} for name in _ci_jobs()['verified']['needs']}
+    ci['plan']['outputs'] = plan
+    if not floors:
+        ci['lowest-dependencies']['result'] = 'skipped'
+    for name, cells in policy.inventory(json.loads(plan['cells']), floors).items():
+        monkeypatch.setenv('GITHUB_JOB', name)
+        ci[name]['outputs'] = {}
+        for cell in cells:
+            monkeypatch.setenv('CELL', json.dumps(cell))
+            ci[name]['outputs'].update(run_step(policy.receipt))
+    monkeypatch.setenv('CI_NEEDS', json.dumps(ci))
+    result = run_step(policy.record_result)
+    needs = {name: {'result': 'success'} for name in _config()['required_jobs']}
+    needs['preflight']['outputs'] = impact
+    needs['ci']['outputs'] = {'verified_sha': result['sha']}
+    needs['audit'] = {'result': 'success' if floors else 'skipped'}
+    needs['downstream'] = {'result': 'success' if consumers else 'skipped'}
+    monkeypatch.setenv('OSS_NEEDS', json.dumps(needs))
+    policy.required_gate()
+
+    ci['test']['outputs'].popitem()
+    monkeypatch.setenv('CI_NEEDS', json.dumps(ci))
+    with pytest.raises(ValueError, match='receipts'):
+        policy.record_result()
+    del impact['impact']
+    monkeypatch.setenv('OSS_NEEDS', json.dumps(needs))
+    with pytest.raises(ValueError, match='impact'):
+        policy.required_gate()
+
+
+def test_required_gate_wiring():
+    jobs = _workflow('required')['jobs']
+    assert jobs['ci']['with']['profile'] == 'observe'
+    assert set(jobs['required']['needs']) == set(jobs) - {'required'}
+    assert all('steps.impact.outputs.' in item
+               for item in jobs['preflight']['outputs'].values())
+    step = jobs['required']['steps'][-1]
+    assert 'required_gate()' in step['run'] and 'oss_checks.py gate' in step['run']
+    assert jobs['audit']['if'] == "needs.preflight.outputs.dependencies == 'true'"
+    assert jobs['downstream']['if'] == "needs.preflight.outputs.api == 'true'"
+    assert _ci_jobs()['lowest-dependencies']['if'] == "needs.plan.outputs.floors == 'true'"
