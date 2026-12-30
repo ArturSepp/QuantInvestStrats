@@ -1,5 +1,6 @@
 name: Required checks
 on:
+  workflow_call:
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -19,7 +20,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       dependencies: ${{ steps.check.outputs.dependencies }}
-      api: ${{ steps.check.outputs.api }}
+      api: ${{ github.event_name == 'schedule' && 'true' || steps.check.outputs.api }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -47,6 +48,9 @@ jobs:
           uv run --no-project --with-requirements .github/oss-checks-requirements.txt python .github/oss_checks.py preflight --working-tree --revision HEAD --base "$BASE" --python "$GITHUB_WORKSPACE/.venv/bin/python" --output-dir "$RUNNER_TEMP/oss-checks"
   ci:
     uses: ./.github/workflows/ci.yml
+    with:
+      # Only allowlisted Markdown-only PRs omit macOS. All other events run in full.
+      profile: routine
   docs:
     uses: ./.github/workflows/docs.yml
   static:

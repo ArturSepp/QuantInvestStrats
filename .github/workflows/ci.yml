@@ -1,6 +1,6 @@
 # SHARED CI CORE v1.0 — T2 — synced 2026-08-22
 name: CI
-run-name: ${{ (github.event_name == 'schedule' || inputs.live_dependencies) && 'Dependency compatibility (live resolution)' || 'CI' }}
+run-name: ${{ (github.event.schedule == '37 3 * * *' || inputs.live_dependencies) && 'Dependency compatibility (live resolution)' || 'CI' }}
 
 # Every job only checks out and reads the repository.  Declare the minimum token scope rather
 # than inheriting repository defaults, especially for pull requests that execute changed code.
@@ -9,6 +9,19 @@ permissions:
 
 on:
   workflow_call:
+    inputs:
+      profile:
+        description: Full by default. Observe reports the proposed PR profile without reducing it.
+        type: string
+        default: full
+      revision:
+        description: Immutable commit resolved by the release guard
+        type: string
+        default: ''
+    outputs:
+      verified_sha:
+        description: Commit tested successfully by the selected CI jobs
+        value: ${{ jobs.verified.outputs.sha }}
   schedule:
     - cron: "37 3 * * *"
   workflow_dispatch:
@@ -19,6 +32,7 @@ on:
         default: false
 
 env:
+  TARGET_SHA: ${{ inputs.revision || github.sha }}
   # FontTools 4.69.0 shipped only a few CPython 3.11 wheels and no source archive.
   LIVE_UPGRADE_ARGS: --upgrade --upgrade-package fonttools!=4.69.0
   UV_HTTP_RETRIES: "5"
@@ -30,11 +44,32 @@ env:
   PYTHONPATH: ${{ github.workspace }}/.github  # opt-in pytest CI routing plugin
 
 jobs:
+  plan:
+    name: Select platforms
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cells: ${{ steps.plan.outputs.cells }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PROFILE: ${{ inputs.profile || 'full' }}
+          LIVE: ${{ github.event.schedule == '37 3 * * *' || inputs.live_dependencies }}
+        run: python -c "import ci_platform; ci_platform.plan()"
+
   # The Linux cells cover every supported interpreter.  Windows and macOS run the authoritative
   # 3.12 version to exercise platform paths and plotting backends without multiplying the
   # rendering workloads across a 15-cell Cartesian product. All change-validation cells use
   # uv.lock; the scheduled compatibility run resolves current compatible dependencies.
   test:
+    needs: plan
     name: pytest (core, ${{ matrix.os }}, py${{ matrix.python-version }}, shard ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
     # Each interpreter/platform's shards cover the entire numerical suite exactly once.
@@ -42,70 +77,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            python-version: "3.11"
-            shard: 0
-            shards: 2
-          - os: ubuntu-latest
-            python-version: "3.11"
-            shard: 1
-            shards: 2
-          - os: ubuntu-latest
-            python-version: "3.12"
-            shard: 0
-            shards: 2
-          - os: ubuntu-latest
-            python-version: "3.12"
-            shard: 1
-            shards: 2
-          - os: ubuntu-latest
-            python-version: "3.13"
-            shard: 0
-            shards: 2
-          - os: ubuntu-latest
-            python-version: "3.13"
-            shard: 1
-            shards: 2
-          - os: ubuntu-latest
-            python-version: "3.14"
-            shard: 0
-            shards: 2
-          - os: ubuntu-latest
-            python-version: "3.14"
-            shard: 1
-            shards: 2
-          - os: windows-latest
-            python-version: "3.12"
-            shard: 0
-            shards: 5
-          - os: windows-latest
-            python-version: "3.12"
-            shard: 1
-            shards: 5
-          - os: windows-latest
-            python-version: "3.12"
-            shard: 2
-            shards: 5
-          - os: windows-latest
-            python-version: "3.12"
-            shard: 3
-            shards: 5
-          - os: windows-latest
-            python-version: "3.12"
-            shard: 4
-            shards: 5
-          - os: macos-latest
-            python-version: "3.12"
-            shard: 0
-            shards: 2
-          - os: macos-latest
-            python-version: "3.12"
-            shard: 1
-            shards: 2
+        include: ${{ fromJSON(needs.plan.outputs.cells) }}
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
 
     - name: Install uv and Python ${{ matrix.python-version }}
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -115,7 +93,7 @@ jobs:
     - name: Sync the core test environment
       # The primary cell fails if pyproject.toml and uv.lock disagree.  Floating cells upgrade the
       # resolution so compatibility with what a new installer receives remains covered.
-      run: uv sync --group test ${{ (github.event_name == 'schedule' || inputs.live_dependencies) && env.LIVE_UPGRADE_ARGS || '--locked' }}
+      run: uv sync --group test ${{ (github.event.schedule == '37 3 * * *' || inputs.live_dependencies) && env.LIVE_UPGRADE_ARGS || '--locked' }}
 
     - name: Run numerical and mixed-contract tests
       run: >-
@@ -135,6 +113,9 @@ jobs:
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
 
     - name: Install uv and Python
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -183,11 +164,14 @@ jobs:
             shards: 2
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         python-version: "3.12"
     - name: Sync the core rendering environment
-      run: uv sync --group test ${{ (github.event_name == 'schedule' || inputs.live_dependencies) && env.LIVE_UPGRADE_ARGS || '--locked' }}
+      run: uv sync --group test ${{ (github.event.schedule == '37 3 * * *' || inputs.live_dependencies) && env.LIVE_UPGRADE_ARGS || '--locked' }}
     - name: Run rendering shard with coverage
       env:
         COVERAGE_FILE: ${{ runner.temp }}/coverage-data/.coverage.${{ matrix.suite }}-${{ matrix.shard }}
@@ -213,6 +197,9 @@ jobs:
     timeout-minutes: 10
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         python-version: "3.12"
@@ -265,6 +252,9 @@ jobs:
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
 
     - name: Install uv and Python
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -356,6 +346,9 @@ jobs:
             shards: 2
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         python-version: "3.12"
@@ -422,6 +415,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
@@ -433,7 +429,7 @@ jobs:
 
   lowest-dependencies:
     # Floor resolution is compatibility maintenance, not a verdict on an unrelated edit.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event.schedule == '37 3 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.revision)
     name: lowest direct dependencies (Python 3.11, ${{ matrix.suite }}, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -458,6 +454,9 @@ jobs:
             shards: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.11"
@@ -475,3 +474,22 @@ jobs:
           uv run --no-sync pytest -x -p ci_test_suites --ci-suite ${{ matrix.suite }}
           --ci-shard ${{ matrix.shard }} --ci-shards ${{ matrix.shards }}
           --durations=20 -o faulthandler_timeout=300
+
+  verified:
+    name: Verify selected CI jobs
+    needs: [plan, test, test-extras, rendering, coverage, wheel, wheel-tests, stack-policy, lowest-dependencies]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - id: verify
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+          FLOORS: ${{ github.event.schedule == '37 3 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.revision) }}
+        run: python -c "import ci_platform; ci_platform.record_result()"

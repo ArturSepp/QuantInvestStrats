@@ -1,0 +1,35 @@
+name: Nightly locked validation
+on:
+  schedule:
+    - cron: "37 15 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-locked-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  previous:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      reuse: ${{ steps.lookup.outputs.reuse }}
+    steps:
+      - name: Reuse successful locked validation of unchanged main
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?event=schedule&branch=main&head_sha=$GITHUB_SHA&status=success&per_page=1")
+          reuse=$(jq -er '(.total_count > 0) | tostring' <<< "$runs")
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+          echo "Locked schedule on $GITHUB_SHA, reusing earlier success: $reuse" >> "$GITHUB_STEP_SUMMARY"
+  locked:
+    needs: previous
+    if: needs.previous.outputs.reuse != 'true'
+    uses: ./.github/workflows/required.yml
