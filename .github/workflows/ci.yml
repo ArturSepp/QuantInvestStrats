@@ -62,7 +62,9 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PROFILE: ${{ inputs.profile || 'full' }}
           LIVE: ${{ github.event.schedule == '37 3 * * *' || inputs.live_dependencies }}
-        run: python -c "import ci_platform; ci_platform.plan()"
+        run: |
+          python -c "import ci_platform; ci_platform.plan()"
+          cat "$GITHUB_STEP_SUMMARY"
 
   # The Linux cells cover every supported interpreter.  Windows and macOS run the authoritative
   # 3.12 version to exercise platform paths and plotting backends without multiplying the
