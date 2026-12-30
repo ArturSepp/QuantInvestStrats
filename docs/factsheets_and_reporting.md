@@ -588,8 +588,8 @@ one coefficient from a multi-factor regression. Other pages retain their existin
    `instrument_matrix=True` for seven. Use `history` to select a computed period.
    Pass names keyed by ID and `use_instrument_names=True` for labels. Missing names
    fall back to identifiers. Duplicate names retain their identifiers.
-4. Save with `qis.save_figs_to_pdf`. Each page links to related stable methodology
-   and its own section of a self-contained HTML guide. Move the PDF and the
+4. Save with `qis.save_figs_to_pdf`. Each page links to its own Return Explain section
+   in the stable handbook and in a self-contained HTML guide. Move the PDF and the
    versioned HTML file together. For another PDF writer call
    `install_return_explain_guide(directory)` beside the PDF. The strategy–benchmark
    facade accepts `return_explain_report=aligned` and `return_explain_options`.

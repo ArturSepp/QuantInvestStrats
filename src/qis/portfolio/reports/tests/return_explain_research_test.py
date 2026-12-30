@@ -44,7 +44,8 @@ def test_pdf_methods_follow_reordered_pages_and_bytes(tmp_path, result):
     assert len(urls) == 14
     for i, topic in enumerate([topics[-1], *topics[:-1]]):
         web, local = [url.decode() for url in urls[2*i:2*i+2]]
-        assert web.startswith('https://quantinveststrats.readthedocs.io/en/stable/')
+        base = 'https://quantinveststrats.readthedocs.io/en/stable/factsheets_and_reporting.html'
+        assert web == f'{base}#return-explain-{topic}'
         assert local == f'{guide.name}#return-explain-{topic}'
         section = content.split(f'<section id="return-explain-{topic}">')[1].split('</section>')[0]
         assert f'href="{web}"' in section and '<h2>' in section

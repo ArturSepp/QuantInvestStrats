@@ -21,11 +21,9 @@ _COLORS = (_TEAL, _BLUE, _RUST, _GOLD, '#75579c', '#617984', '#a15c80')
 _DEFAULT_ROWS = ('1M', '3M', 'YTD', '12M')
 
 
-# The handbook uses the same fragment names as the portable guide. Keep the related
-# stable chapters until the seven dedicated sections are available on Read the Docs.
+# The same topic key identifies the page in the stable handbook and the portable guide.
 _TOPICS = (
     ('month', 'Monthly snapshot',
-     'brinson_attribution#portfolio-wrapper-reporting-periods-and-costs',
      'Read the four panels separately. Each explains the same net active return. '
      'For each book divide closing NAV by opening NAV and subtract one. Subtract the '
      'benchmark (Base) return from the portfolio (Fund) return. Multiply by 10,000 for '
@@ -34,7 +32,6 @@ _TOPICS = (
      'the cost and other rows include compounding. The gap is the target less the explained '
      'amount before rounding. Valuation flags identify marks requiring attention.'),
     ('history', 'Linked history',
-     'brinson_attribution#multiple-periods-frongello-linking',
      'Both books start at one on the selected baseline. The black line is fund wealth '
      'less base wealth in percentage points (pp). Grow each previous contribution at the '
      'base return and add the current active effect multiplied by opening fund wealth. '
@@ -43,7 +40,6 @@ _TOPICS = (
      'decimal units among available observations. Gaps in prior estimates are excluded. '
      'A single month has no history chart.'),
     ('holdings', 'Holdings and booked returns',
-     'portfolio_backtesting#held-unit-accounting-and-drift',
      'Opening weights include drift in the units held. Use actual booked profit or loss '
      'so trades during the month are counted. Subtract each base contribution from its '
      'fund counterpart. The class table and the instrument ranking describe the same '
@@ -51,7 +47,6 @@ _TOPICS = (
      'remainder keeps every other position. Add signed ledger entries once to reach net '
      'NAV. Linked pp uses the net wealth path. IDs distinguish repeated names.'),
     ('brinson', 'Allocation, selection and interaction',
-     'brinson_attribution#single-period-bhb-effects',
      'Within each group divide gross contribution by opening weight. Use zero for the '
      'group return at zero weight and flag nonzero bookings. Allocation equals active '
      'weight times the base return. Selection equals base weight times the group return '
@@ -60,7 +55,6 @@ _TOPICS = (
      'Subtract the base bridge from the fund bridge. Equal fees can leave a cumulative '
      'difference when the wealth paths diverge.'),
     ('regression', 'Prior estimates and subsequent returns',
-     'factor_and_backtest_significance#means-and-regression-alphas',
      'At each opening fit monthly net active returns jointly on prior factor moves released '
      'by then. The default 36-month exponentially weighted span sets decay across retained '
      'rows. At least 36 complete prior observations are required. The prior intercept is '
@@ -70,7 +64,6 @@ _TOPICS = (
      'uncertainty. Effective N measures weight concentration. Missing moves, incomplete '
      'months and failed fits put the known return in Unattributed.'),
     ('matf', 'Opening exposures and model returns',
-     'factor_risk_models#point-in-time-use-of-loadings',
      'For each book sum opening weights times supplied asset loadings available at the '
      'opening. Multiply by the subsequent factor moves in their declared units. Specific '
      'return is the remainder on the model basis, including any intercept. Restore cash '
@@ -79,7 +72,6 @@ _TOPICS = (
      'the model without rescaling. Add trading and timing differences and the signed ledger '
      'to reach net NAV. The NAV gap is a separate accounting check.'),
     ('instruments', 'Instrument contributions by factor',
-     'factor_risk_models#the-linear-factor-model-and-its-covariance',
      'Each factor cell is the difference between fund and base contributions for one '
      'instrument this month, in bp. Each book contributes opening weight times the '
      'available asset loading times the factor move. Read across to reconcile booked '
@@ -89,15 +81,15 @@ _TOPICS = (
 )
 
 
-def _online(path):
-    return f'{STABLE_DOCS}/{path.replace("#", ".html#")}'
+def _online(key):
+    return f'{STABLE_DOCS}/factsheets_and_reporting.html#return-explain-{key}'
 
 
 def _guide_html():
     sections = ''.join(
         f'<section id="return-explain-{key}"><h2>{title}</h2><p>{body}</p>'
-        f'<a href="{_online(path)}">Related QIS methodology online</a></section>'
-        for key, title, path, body in _TOPICS)
+        f'<a href="{_online(key)}">Read this section online</a></section>'
+        for key, title, body in _TOPICS)
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -138,12 +130,12 @@ def install_return_explain_guide(directory: str | Path) -> Path:
 def _link_pages(pages):
     html = _guide_html()
     name = _companion_name(html)
-    for fig, topic in zip(pages, _TOPICS[:len(pages)], strict=True):
+    for fig, (key, _, _) in zip(pages, _TOPICS[:len(pages)], strict=True):
         fig._qis_offline_guide = html
         width, height = fig.get_size_inches()*72
-        left = width-221 if topic[0] == 'instruments' else 754
-        for x, label, url in [(left, 'Method online', _online(topic[2])),
-                              (left+96, 'Offline guide', f'{name}#return-explain-{topic[0]}')]:
+        left = width-221 if key == 'instruments' else 754
+        for x, label, url in [(left, 'Method online', _online(key)),
+                              (left+96, 'Offline guide', f'{name}#return-explain-{key}')]:
             fig.text(x/width, 1-25/height, label, url=url, fontsize=9.5, color=_TEAL,
                      weight='bold', fontfamily='DejaVu Sans', va='center')
 
