@@ -122,8 +122,11 @@ jobs:
       with:
         python-version: "3.12"
 
-    - name: Sync the locked data and io environment
-      run: uv sync --group test --extra data --extra io --locked
+    - name: Sync the locked data, io and SQLAlchemy environment
+      # In-memory SQLite exercises the database helpers without a PostgreSQL driver.
+      run: >-
+        uv sync --group test --extra data --extra io --extra database
+        --no-install-package psycopg2 --locked
 
     - name: Run numerical tests with coverage
       env:
