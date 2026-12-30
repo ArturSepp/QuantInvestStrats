@@ -66,6 +66,7 @@ jobs:
           python -c "import ci_platform; ci_platform.plan()"
           cat "$GITHUB_STEP_SUMMARY"
 
+  # Observation mode retains both macOS shards for every PR.
   # The Linux cells cover every supported interpreter.  Windows and macOS run the authoritative
   # 3.12 version to exercise platform paths and plotting backends without multiplying the
   # rendering workloads across a 15-cell Cartesian product. All change-validation cells use
