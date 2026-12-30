@@ -7,6 +7,16 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [6.6.1] - 2026-12-30
+
+### Added
+
+- Return Explain presents monthly active returns and linked history from holdings,
+  Brinson attribution, prior factor regression and opening factor exposures. Research
+  pages, an optional instrument matrix, Excel and CSV exports share the same results.
+  Each PDF page links directly to its section in the stable handbook and offline guide.
+- Attribution factsheets support instrument names and holdings-based factor contributions.
+
 ### Fixed
 
 - `df_to_top_bottom_n_indicators` no longer marks top assets as bottom assets in rows with fewer

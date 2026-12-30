@@ -1,6 +1,6 @@
 {
   "generated_by": "tools/paper_audit.py",
-  "measured_at_commit": "aeced556310eed5a2ad3d2657fed7ba1d494730d",
+  "measured_at_commit": "a832ae499c5dd8058273b8068631f3a4eec91123",
   "note": "every number paper.md quotes. Regenerate with python tools/paper_audit.py; the package paper-audit test fails when this file and the repository disagree.",
   "metrics": {
     "active_months": {
@@ -10,7 +10,7 @@
       "paper_phrase": null
     },
     "ai_coauthored_commits": {
-      "value": 111,
+      "value": 113,
       "how": "commits carrying a Co-authored-by trailer naming Claude",
       "live": false,
       "paper_phrase": null
@@ -22,7 +22,7 @@
       "paper_phrase": null
     },
     "ai_coauthored_last_day": {
-      "value": "2026-10-26",
+      "value": "2026-12-29",
       "how": "latest AI co-authored commit",
       "live": false,
       "paper_phrase": null
@@ -46,50 +46,50 @@
       "paper_phrase": "14 capability groups"
     },
     "collected_tests": {
-      "value": 10106,
+      "value": 10267,
       "how": "pytest --collect-only -q, summed over files, core install",
       "live": false,
       "paper_phrase": null
     },
     "commits": {
-      "value": 1302,
+      "value": 1321,
       "how": "git rev-list --count HEAD",
       "live": false,
       "paper_phrase": null
     },
     "consumer_optimalportfolios_call_sites": {
       "value": 1226,
-      "how": "tools/audit_consumers.py at a50f2d9c80af",
+      "how": "tools/audit_consumers.py at 76c82396fab4",
       "live": false,
       "paper_phrase": null
     },
     "consumer_optimalportfolios_symbols": {
       "value": 158,
-      "how": "tools/audit_consumers.py at a50f2d9c80af",
+      "how": "tools/audit_consumers.py at 76c82396fab4",
       "live": false,
       "paper_phrase": null
     },
     "consumer_privateassets_call_sites": {
       "value": 8,
-      "how": "tools/audit_consumers.py at 12783eb0ee23",
+      "how": "tools/audit_consumers.py at a22d569115da",
       "live": false,
       "paper_phrase": null
     },
     "consumer_privateassets_symbols": {
       "value": 4,
-      "how": "tools/audit_consumers.py at 12783eb0ee23",
+      "how": "tools/audit_consumers.py at a22d569115da",
       "live": false,
       "paper_phrase": null
     },
     "consumer_trendfollowing_call_sites": {
       "value": 430,
-      "how": "tools/audit_consumers.py at 76f407f9254a",
+      "how": "tools/audit_consumers.py at b45e5b9d7d60",
       "live": false,
       "paper_phrase": null
     },
     "consumer_trendfollowing_symbols": {
       "value": 87,
-      "how": "tools/audit_consumers.py at 76f407f9254a",
+      "how": "tools/audit_consumers.py at b45e5b9d7d60",
       "live": false,
       "paper_phrase": null
     },
