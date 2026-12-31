@@ -79,10 +79,38 @@ def close_report_figures():
         plt.close(number)
 
 
+def _risk_panel_histories(portfolio):
+    """Compute each VaR history once for the same report's last, max and series panels."""
+    compute = portfolio.compute_portfolio_vars
+    prices = portfolio.prices.copy()
+    weights = portfolio.weights.copy()
+    groups = portfolio.group_data.copy()
+    order = tuple(portfolio.group_order)
+    histories = {}
+
+    def histories_for_panels(**kwargs):
+        # Only the default grouping is shared. Custom allocations always use the real
+        # calculation directly. Refuse to reuse results after any input mutation.
+        if kwargs.get('group_data') is not None or kwargs.get('lookthrough_matrix') is not None:
+            return compute(**kwargs)
+        assert portfolio.prices.equals(prices) and portfolio.weights.equals(weights)
+        assert portfolio.group_data.equals(groups) and tuple(portfolio.group_order) == order
+        period = kwargs.get('time_period')
+        key = tuple((k, v) for k, v in sorted(kwargs.items()) if k != 'time_period')
+        if period is not None:
+            key += (('time_period', period.start, period.end),)
+        if key not in histories:
+            histories[key] = compute(**kwargs)
+        return tuple(frame.copy() if frame is not None else None for frame in histories[key])
+
+    return histories_for_panels
+
+
 def _make_report(large_portfolios, kind, *, grouped=True, facade=False, **options):
     portfolios, benchmarks, groups = large_portfolios
     # Copies prevent report mutations and alternative grouping from leaking between tests.
-    portfolios = [replace(portfolio) for portfolio in portfolios]
+    count = {'strategy': 1, 'strategy_benchmark': 2, 'multi_strategy': 3}[kind]
+    portfolios = [replace(portfolio) for portfolio in portfolios[:count]]
     if not grouped:
         for portfolio in portfolios:
             portfolio.set_group_data(pd.Series(portfolio.prices.columns,
@@ -102,9 +130,12 @@ def _make_report(large_portfolios, kind, *, grouped=True, facade=False, **option
         if facade:
             return qis.factsheet(portfolios[0], kind=kind, benchmark_prices=benchmarks,
                                  add_rates_data=False, **options)
-        return generate_strategy_factsheet(portfolios[0], benchmarks, **options)
-    count = 2 if kind == 'strategy_benchmark' else 3
-    multi = qis.MultiPortfolioData(portfolios[:count], benchmark_prices=benchmarks)
+        portfolio = portfolios[0]
+        with pytest.MonkeyPatch.context() as patch:
+            if options.get('add_current_position_var_risk_sheet'):
+                patch.setattr(portfolio, 'compute_portfolio_vars', _risk_panel_histories(portfolio))
+            return generate_strategy_factsheet(portfolio, benchmarks, **options)
+    multi = qis.MultiPortfolioData(portfolios, benchmark_prices=benchmarks)
     if facade:
         return qis.factsheet(multi, kind=kind, add_rates_data=False,
                              group_data=groups if grouped else None, **options)
