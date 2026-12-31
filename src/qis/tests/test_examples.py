@@ -40,6 +40,7 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 from unittest.mock import patch
@@ -317,22 +318,42 @@ def test_run_synthetic_factsheet_detects_caught_download(attempt_download, monke
         _run_synthetic_factsheet(module, str(tmp_path), frequency.name)
 
 
-@pytest.mark.parametrize(('path', 'frequency'), tuple(_offline_cases()))
-def test_offline_example_runs(path: Path,
-                              frequency: Optional[str],
-                              tmp_path: Path,
-                              ) -> None:
-    """
-    an example that needs no data vendor runs top to bottom.
-
-    It runs in a temporary working directory, so an example that writes a figure or a PDF writes
-    it there rather than into the repository. Rendering is headless.
-    """
+@pytest.fixture(scope='module')
+def offline_runs(request, tmp_path_factory):
+    """Overlap independent interpreters, respecting pytest selection and CI sharding."""
+    # Keep directory allocation and pytest reporting on the main thread. Each worker
+    # waits for one real child process with its own deadline and output directory.
     environment: Dict[str, str] = dict(os.environ)
     environment['MPLBACKEND'] = 'Agg'
     python_path = environment.get('PYTHONPATH')
     environment['PYTHONPATH'] = (str(REPO_ROOT) if python_path is None
                                  else os.pathsep.join((str(REPO_ROOT), python_path)))
+    cases = [item.callspec.params for item in request.session.items
+             if item.parent is request.node and item.obj is test_offline_example_runs]
+    workers = min(4, os.cpu_count() or 1, len(cases))
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        runs = {}
+        for case in cases:
+            key = case['path'], case['frequency']
+            folder = tmp_path_factory.mktemp('offline')
+            runs[key] = pool.submit(_run_offline_example, *key, folder, environment)
+        yield runs
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
+@pytest.mark.parametrize(('path', 'frequency'), tuple(_offline_cases()))
+def test_offline_example_runs(path: Path, frequency: Optional[str], offline_runs) -> None:
+    """Require each selected example and its outputs to succeed independently."""
+    missing = offline_runs[path, frequency].result()
+    if missing is not None:
+        pytest.skip(f"{path.name} needs an optional dependency: {missing}")
+
+
+def _run_offline_example(path: Path, frequency: Optional[str], tmp_path: Path,
+                         environment: Dict[str, str]) -> Optional[str]:
+    """Run one offline example in isolation and validate its files."""
     module = '.'.join(('examples', *path.relative_to(EXAMPLES_DIR).with_suffix('').parts))
     command = [sys.executable, '-m', module]
     plot_output = PLOT_OUTPUTS.get(path)
@@ -370,9 +391,9 @@ def test_offline_example_runs(path: Path,
     if completed.returncode != 0:
         missing = _missing_optional_dependency(completed.stderr)
         if missing is not None:
-            pytest.skip(f"{path.name} needs an optional dependency: {missing}")
+            return missing
         tail = '\n'.join(completed.stderr.strip().splitlines()[-15:])
-        pytest.fail(f"{path.name} failed with exit code {completed.returncode}:\n{tail}")
+        raise AssertionError(f"{path.name} failed with exit code {completed.returncode}:\n{tail}")
     if is_article_builder:
         assert output.read_bytes(), "Temporary article HTML is empty"
         assert article.read_bytes() == article_before, "Tracked article HTML was modified"
@@ -392,3 +413,4 @@ def test_offline_example_runs(path: Path,
             pages += count
         combined, = tmp_path.glob('*_all_reporting_frequencies_*.pdf')
         assert len(re.findall(rb'/Type\s*/Page\b', combined.read_bytes())) == pages
+    return None

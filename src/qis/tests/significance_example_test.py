@@ -4,6 +4,7 @@
 import importlib
 import runpy
 import socket
+from copy import deepcopy
 from pathlib import Path
 
 import matplotlib
@@ -181,8 +182,31 @@ def test_bootstrap_families_share_one_generated_index_matrix(example, monkeypatc
             'normal prewhitened HAC' if 'prewhitened' in name else 'normal HAC')
 
 
+@pytest.fixture(scope='module')
+def export_bootstrap():
+    """Reuse the first real export's deterministic inference only within this module."""
+    sample = results = None
+
+    def run(compute, returns):
+        nonlocal sample, results
+        if sample is None:
+            sample = returns.copy()
+            results = compute(returns)
+        else:
+            pd.testing.assert_frame_equal(returns, sample, check_exact=True)
+        return deepcopy(results)
+
+    return run
+
+
 @pytest.mark.parametrize('explicit', [False, True])
-def test_export_uses_yaml_or_explicit_override(example, tmp_path, monkeypatch, explicit):
+def test_export_uses_yaml_or_explicit_override(example, tmp_path, monkeypatch, explicit,
+                                              export_bootstrap):
+    # Both cases execute the full export path. The independent index-generation
+    # contract above always calls the original bootstrap implementation.
+    compute = example.run_bootstrap_families
+    monkeypatch.setattr(example, 'run_bootstrap_families',
+                        lambda returns: export_bootstrap(compute, returns))
     yaml_output = tmp_path / 'configured'
     config = tmp_path / 'private.yaml'
     config.write_text(yaml.safe_dump({'OUTPUT_PATH': str(yaml_output)}), encoding='utf-8')

@@ -16,6 +16,7 @@ import re
 import socket
 from pathlib import Path
 from typing import List, NamedTuple
+from weakref import WeakSet
 
 import matplotlib
 import pytest
@@ -75,18 +76,19 @@ def python_blocks(text: str) -> List[CodeBlock]:
     return blocks
 
 
-PAGES: List[str] = sorted(
-    path.relative_to(REPO_ROOT).as_posix()
+# Keep only immutable source blocks. Each test still executes in its own namespace.
+PAGE_BLOCKS = {
+    path.relative_to(REPO_ROOT).as_posix(): blocks
     for path in [REPO_ROOT / 'README.md', *REPO_ROOT.joinpath('docs').glob('*.md'),
                  *REPO_ROOT.joinpath('src/qis/docs').glob('*.md')]
-    if python_blocks(path.read_text(encoding='utf-8'))
-)
+    if (blocks := tuple(python_blocks(path.read_text(encoding='utf-8'))))
+}
+PAGES = sorted(PAGE_BLOCKS)
 
 
 def test_blocks_are_found() -> None:
     """The fence pattern still matches, so a green run is not an empty run."""
-    count = sum(len(python_blocks(REPO_ROOT.joinpath(page).read_text(encoding='utf-8')))
-                for page in PAGES)
+    count = sum(map(len, PAGE_BLOCKS.values()))
     assert count >= 15, f'only {count} Python blocks found across documentation pages'
     assert 'src/qis/docs/plotting_kwargs.md' in PAGES
     assert 'src/qis/docs/reporting_frequencies.md' in PAGES
@@ -109,8 +111,7 @@ def test_documentation_examples_execute(page: str, monkeypatch: pytest.MonkeyPat
         monkeypatch: pytest fixture used for the path and the network guard
         tmp_path: isolated output directory for optional exports
     """
-    blocks = [block for block in python_blocks(
-        REPO_ROOT.joinpath(page).read_text(encoding='utf-8')) if not block.skipped]
+    blocks = [block for block in PAGE_BLOCKS[page] if not block.skipped]
     if len(blocks) == 0:
         pytest.skip(f'{page} has no executable Python block')
 
@@ -122,12 +123,17 @@ def test_documentation_examples_execute(page: str, monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(socket.socket, 'connect', refuse)
     monkeypatch.setattr(socket, 'create_connection', refuse)
     namespace = {'__name__': f'docs_{Path(page).stem}'}
+    drawn = WeakSet()
     try:
         for block in blocks:
             try:
                 exec(compile(block.code, f'{page}:{block.line}', 'exec'), namespace)
                 for number in plt.get_fignums():
-                    plt.figure(number).canvas.draw()
+                    figure = plt.figure(number)
+                    # Figures can survive several blocks or reuse a closed figure's number.
+                    if figure not in drawn or figure.stale:
+                        figure.canvas.draw()
+                        drawn.add(figure)
             except Exception as error:
                 raise AssertionError(
                     f'{page} block at line {block.line} failed: {error!r}') from error
