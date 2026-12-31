@@ -51,6 +51,7 @@ jobs:
     outputs:
       cells: ${{ steps.plan.outputs.cells }}
       sha: ${{ steps.plan.outputs.sha }}
+      floors: ${{ steps.plan.outputs.floors }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,6 +62,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PROFILE: ${{ inputs.profile || 'full' }}
+          DEFAULT_FLOORS: ${{ github.event.schedule == '37 3 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.revision) }}
           LIVE: ${{ github.event.schedule == '37 3 * * *' || inputs.live_dependencies }}
         run: python -c "import ci_platform; ci_platform.plan()"
 
@@ -69,6 +71,22 @@ jobs:
   # rendering workloads across a 15-cell Cartesian product. All change-validation cells use
   # uv.lock; the scheduled compatibility run resolves current compatible dependencies.
   test:
+    outputs:
+      ubuntu_311_0_2: ${{ steps.receipt.outputs.ubuntu_311_0_2 }}
+      ubuntu_311_1_2: ${{ steps.receipt.outputs.ubuntu_311_1_2 }}
+      ubuntu_312_0_2: ${{ steps.receipt.outputs.ubuntu_312_0_2 }}
+      ubuntu_312_1_2: ${{ steps.receipt.outputs.ubuntu_312_1_2 }}
+      ubuntu_313_0_2: ${{ steps.receipt.outputs.ubuntu_313_0_2 }}
+      ubuntu_313_1_2: ${{ steps.receipt.outputs.ubuntu_313_1_2 }}
+      ubuntu_314_0_2: ${{ steps.receipt.outputs.ubuntu_314_0_2 }}
+      ubuntu_314_1_2: ${{ steps.receipt.outputs.ubuntu_314_1_2 }}
+      windows_312_0_5: ${{ steps.receipt.outputs.windows_312_0_5 }}
+      windows_312_1_5: ${{ steps.receipt.outputs.windows_312_1_5 }}
+      windows_312_2_5: ${{ steps.receipt.outputs.windows_312_2_5 }}
+      windows_312_3_5: ${{ steps.receipt.outputs.windows_312_3_5 }}
+      windows_312_4_5: ${{ steps.receipt.outputs.windows_312_4_5 }}
+      macos_312_0_2: ${{ steps.receipt.outputs.macos_312_0_2 }}
+      macos_312_1_2: ${{ steps.receipt.outputs.macos_312_1_2 }}
     needs: plan
     name: pytest (core, ${{ matrix.os }}, py${{ matrix.python-version }}, shard ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
@@ -99,9 +117,17 @@ jobs:
       run: >-
         uv run --no-sync pytest -p ci_test_suites --ci-suite numerical
         --ci-shard ${{ matrix.shard }} --ci-shards ${{ matrix.shards }} --durations=20
+    - id: receipt
+      env:
+        CELL: ${{ toJSON(matrix) }}
+      run: python -c "import ci_platform; ci_platform.receipt()"
 
   # Optional numeric/IO tests plus coverage; rendering coverage is combined below.
   test-extras:
+    outputs:
+      extras_0: ${{ steps.receipt.outputs.extras_0 }}
+      extras_1: ${{ steps.receipt.outputs.extras_1 }}
+      extras_2: ${{ steps.receipt.outputs.extras_2 }}
     name: pytest (data + io extras, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     # Coverage took 51 minutes on a slower runner; leave room for runner variation and cleanup.
@@ -147,9 +173,17 @@ jobs:
         include-hidden-files: true
         if-no-files-found: error
         retention-days: 7
+    - id: receipt
+      env:
+        CELL: ${{ toJSON(matrix) }}
+      run: python -c "import ci_platform; ci_platform.receipt()"
 
   # The Linux plot shard also covers the explicitly selected PDF and export examples.
   rendering:
+    outputs:
+      plots_0_1: ${{ steps.receipt.outputs.plots_0_1 }}
+      factsheets_0_2: ${{ steps.receipt.outputs.factsheets_0_2 }}
+      factsheets_1_2: ${{ steps.receipt.outputs.factsheets_1_2 }}
     name: pytest (${{ matrix.suite }}, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -193,6 +227,10 @@ jobs:
         include-hidden-files: true
         if-no-files-found: error
         retention-days: 7
+    - id: receipt
+      env:
+        CELL: ${{ toJSON(matrix) }}
+      run: python -c "import ci_platform; ci_platform.receipt()"
 
   coverage:
     name: combined numerical and rendering coverage
@@ -323,6 +361,12 @@ jobs:
         retention-days: 7
 
   wheel-tests:
+    outputs:
+      numerical_0_2: ${{ steps.receipt.outputs.numerical_0_2 }}
+      numerical_1_2: ${{ steps.receipt.outputs.numerical_1_2 }}
+      plots_0_1: ${{ steps.receipt.outputs.plots_0_1 }}
+      factsheets_0_2: ${{ steps.receipt.outputs.factsheets_0_2 }}
+      factsheets_1_2: ${{ steps.receipt.outputs.factsheets_1_2 }}
     name: installed wheel (${{ matrix.suite }}, shard ${{ matrix.shard }})
     needs: wheel
     runs-on: ubuntu-latest
@@ -410,6 +454,10 @@ jobs:
         "$RUNNER_TEMP/qis-wheel-venv/bin/python" -m pytest --pyargs qis -q \
           --import-mode=importlib -p ci_test_suites --ci-suite ${{ matrix.suite }} \
           --ci-shard ${{ matrix.shard }} --ci-shards ${{ matrix.shards }} --durations=20
+    - id: receipt
+      env:
+        CELL: ${{ toJSON(matrix) }}
+      run: python -c "import ci_platform; ci_platform.receipt()"
 
   stack-policy:
     name: stack import boundaries
@@ -430,8 +478,15 @@ jobs:
         run: python .github/scripts/check_stack_imports.py
 
   lowest-dependencies:
-    # Floor resolution is compatibility maintenance, not a verdict on an unrelated edit.
-    if: github.event.schedule == '37 3 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.revision)
+    outputs:
+      numerical_0_2: ${{ steps.receipt.outputs.numerical_0_2 }}
+      numerical_1_2: ${{ steps.receipt.outputs.numerical_1_2 }}
+      plots_0_1: ${{ steps.receipt.outputs.plots_0_1 }}
+      factsheets_0_2: ${{ steps.receipt.outputs.factsheets_0_2 }}
+      factsheets_1_2: ${{ steps.receipt.outputs.factsheets_1_2 }}
+    # Also check floors on broad PRs and when the full override is enabled.
+    needs: plan
+    if: needs.plan.outputs.floors == 'true'
     name: lowest direct dependencies (Python 3.11, ${{ matrix.suite }}, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -476,6 +531,10 @@ jobs:
           uv run --no-sync pytest -x -p ci_test_suites --ci-suite ${{ matrix.suite }}
           --ci-shard ${{ matrix.shard }} --ci-shards ${{ matrix.shards }}
           --durations=20 -o faulthandler_timeout=300
+      - id: receipt
+        env:
+          CELL: ${{ toJSON(matrix) }}
+        run: python -c "import ci_platform; ci_platform.receipt()"
 
   verified:
     name: Verify selected CI jobs
@@ -490,8 +549,11 @@ jobs:
         with:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - id: verify
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
-          FLOORS: ${{ github.event.schedule == '37 3 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.revision) }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PROFILE: ${{ inputs.profile || 'full' }}
+          DEFAULT_FLOORS: ${{ github.event.schedule == '37 3 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.revision) }}
         run: python -c "import ci_platform; ci_platform.record_result()"
