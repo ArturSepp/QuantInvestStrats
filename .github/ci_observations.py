@@ -35,9 +35,18 @@ def initial():
 
 
 def fetch(path):
-    return subprocess.check_output(
-        ['gh', 'api', '--method', 'GET', f'repos/{REPO}/{path}'], timeout=60,
-    )
+    """Capture binary and formatted responses without writing them to a terminal."""
+    cmd = ['gh', 'api', '--method', 'GET', f'repos/{REPO}/{path}']
+    try:
+        return subprocess.check_output(cmd, stderr=subprocess.PIPE, timeout=60)
+    except subprocess.CalledProcessError as error:
+        # Newer gh versions also filter escape sequences in captured output.
+        if (not path.endswith(('/logs', '/zip'))
+                or b'--allow-escape-sequences' not in (error.stderr or b'')):
+            raise
+        return subprocess.check_output(
+            cmd + ['--allow-escape-sequences'], stderr=subprocess.PIPE, timeout=60,
+        )
 
 
 def api(path):
@@ -266,7 +275,11 @@ def update(rows, pr, runs):
         return
     try:
         rows[key] = inspect_run(pr, run, matches)
-    except (ValueError, KeyError, TypeError, IndexError, subprocess.CalledProcessError):
+    except (ValueError, KeyError, TypeError, IndexError, subprocess.CalledProcessError) as error:
+        frame = error.__traceback__
+        while frame.tb_next and frame.tb_next.tb_frame.f_code.co_filename == __file__:
+            frame = frame.tb_next
+        print(f"PR #{pr['number']}: {type(error).__name__} at observer line {frame.tb_lineno}")
         # Avoid printing PR-controlled log content into workflow commands or summaries.
         rows[key] = {'pending': 'Check revision, coverage or job evidence', 'run': run['id']}
 

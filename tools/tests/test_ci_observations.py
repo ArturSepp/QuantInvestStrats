@@ -17,6 +17,34 @@ finally:
     sys.path.pop(0)
 
 
+@pytest.mark.parametrize('path', ['actions/jobs/12/logs', 'actions/artifacts/34/zip'])
+def test_capture_formatted_responses(monkeypatch, capsys, path):
+    calls = []
+    raw = b'\x1b[31m::warning::untrusted\x1b[0m'
+
+    def download(cmd, **options):
+        calls.append(cmd.copy())
+        if '--allow-escape-sequences' not in cmd:
+            raise monitor.subprocess.CalledProcessError(
+                1, cmd, stderr=b'pass --allow-escape-sequences to output it anyway')
+        return raw
+
+    monkeypatch.setattr(monitor.subprocess, 'check_output', download)
+    assert monitor.fetch(path) == raw
+    assert len(calls) == 2 and calls[1] == calls[0] + ['--allow-escape-sequences']
+    assert capsys.readouterr() == ('', '')
+
+
+def test_unrelated_api_failure_is_not_retried(monkeypatch):
+    def reject(cmd, **options):
+        assert '--allow-escape-sequences' not in cmd
+        raise monitor.subprocess.CalledProcessError(1, cmd, stderr=b'HTTP 403')
+
+    monkeypatch.setattr(monitor.subprocess, 'check_output', reject)
+    with pytest.raises(monitor.subprocess.CalledProcessError):
+        monitor.fetch('actions/jobs/12/logs')
+
+
 def test_monitor_is_separate_from_pr_workflows():
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci-observations.yml').read_text())
     assert set(workflow.get('on', workflow.get(True))) == {'schedule', 'workflow_dispatch'}
