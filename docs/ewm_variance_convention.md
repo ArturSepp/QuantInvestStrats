@@ -403,6 +403,7 @@ variance and adds no separate safety margin.
 
 - [Exponentially weighted estimators](ewm_estimators.md) derives the mean updates and seed policies.
 - [Covariance, correlation and PCA](covariance_correlation_pca.md) applies the rolling estimator.
+- [Centred EW variance in a factor covariance](https://github.com/ArturSepp/factorlasso/blob/main/docs/centred_ew_variance_in_factor_covariance.md) shows how fitted loadings affect the split between systematic and residual variance.
 - [Tracking error and risk](tracking_error_and_risk.md) connects covariance to portfolio risk.
 - [Bibliography](bibliography.md)
 
