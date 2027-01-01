@@ -1,0 +1,558 @@
+# Disposable copy of ci.yml for the two trial branches only.
+name: QIS platform trial core
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+    inputs:
+      live_dependencies:
+        description: Off for both benchmark arms to use the repository lock.
+        type: boolean
+        default: false
+      profile:
+        description: Full by default. Observe reports the proposed PR profile without reducing it.
+        type: string
+        default: full
+      revision:
+        description: Immutable commit resolved by the release guard
+        type: string
+        default: ''
+    outputs:
+      verified_sha:
+        description: Commit tested successfully by the selected CI jobs
+        value: ${{ jobs.verified.outputs.sha }}
+env:
+  TARGET_SHA: ${{ inputs.revision || github.sha }}
+  # FontTools 4.69.0 shipped only a few CPython 3.11 wheels and no source archive.
+  LIVE_UPGRADE_ARGS: --upgrade --upgrade-package fonttools!=4.69.0
+  UV_HTTP_RETRIES: "5"
+  UV_HTTP_TIMEOUT: "60"
+  PIP_RETRIES: "5"
+  PIP_TIMEOUT: "60"
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  MPLBACKEND: Agg  # no display on the runner
+  PYTHONPATH: ${{ github.workspace }}/.github  # opt-in pytest CI routing plugin
+
+jobs:
+  plan:
+    name: Select platforms
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cells: ${{ steps.plan.outputs.cells }}
+      sha: ${{ steps.plan.outputs.sha }}
+      floors: ${{ steps.plan.outputs.floors }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PROFILE: ${{ inputs.profile || 'full' }}
+          DEFAULT_FLOORS: ${{ github.event.schedule == '37 3 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.revision) }}
+          LIVE: ${{ github.event.schedule == '37 3 * * *' || inputs.live_dependencies }}
+        run: python -c "import platform_trial; platform_trial.plan()"
+
+  # The Linux cells cover every supported interpreter.  Windows and macOS run the authoritative
+  # 3.12 version to exercise platform paths and plotting backends without multiplying the
+  # rendering workloads across a 15-cell Cartesian product. All change-validation cells use
+  # uv.lock; the scheduled compatibility run resolves current compatible dependencies.
+  test:
+    outputs:
+      ubuntu_311_0_2: ${{ steps.receipt.outputs.ubuntu_311_0_2 }}
+      ubuntu_311_1_2: ${{ steps.receipt.outputs.ubuntu_311_1_2 }}
+      ubuntu_312_0_2: ${{ steps.receipt.outputs.ubuntu_312_0_2 }}
+      ubuntu_312_1_2: ${{ steps.receipt.outputs.ubuntu_312_1_2 }}
+      ubuntu_313_0_2: ${{ steps.receipt.outputs.ubuntu_313_0_2 }}
+      ubuntu_313_1_2: ${{ steps.receipt.outputs.ubuntu_313_1_2 }}
+      ubuntu_314_0_2: ${{ steps.receipt.outputs.ubuntu_314_0_2 }}
+      ubuntu_314_1_2: ${{ steps.receipt.outputs.ubuntu_314_1_2 }}
+      windows_312_0_1: ${{ steps.receipt.outputs.windows_312_0_1 }}
+      windows_312_0_5: ${{ steps.receipt.outputs.windows_312_0_5 }}
+      windows_312_1_5: ${{ steps.receipt.outputs.windows_312_1_5 }}
+      windows_312_2_5: ${{ steps.receipt.outputs.windows_312_2_5 }}
+      windows_312_3_5: ${{ steps.receipt.outputs.windows_312_3_5 }}
+      windows_312_4_5: ${{ steps.receipt.outputs.windows_312_4_5 }}
+      macos_312_0_2: ${{ steps.receipt.outputs.macos_312_0_2 }}
+      macos_312_1_2: ${{ steps.receipt.outputs.macos_312_1_2 }}
+    needs: plan
+    name: ${{ matrix.shards == 1 && 'Windows smoke' || 'pytest' }} (core, ${{ matrix.os }}, py${{ matrix.python-version }}, shard ${{ matrix.shard }})
+    runs-on: ${{ matrix.os }}
+    # The reduced Windows cell runs smoke checks instead of the numerical suite.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.cells) }}
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
+
+    - name: Install uv and Python ${{ matrix.python-version }}
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Sync the core test environment
+      # The primary cell fails if pyproject.toml and uv.lock disagree.  Floating cells upgrade the
+      # resolution so compatibility with what a new installer receives remains covered.
+      run: uv sync --group test ${{ (github.event.schedule == '37 3 * * *' || inputs.live_dependencies) && env.LIVE_UPGRADE_ARGS || '--locked' }}
+
+    - name: Run Windows imports, offline quickstart, paths, CSV and headless plots
+      id: smoke
+      if: matrix.shards == 1
+      run: uv run --no-sync python -c "import platform_trial; platform_trial.smoke()"
+
+    - name: Run numerical and mixed-contract tests
+      id: numerical
+      if: matrix.shards != 1
+      run: >-
+        uv run --no-sync pytest -p ci_test_suites --ci-suite numerical
+        --ci-shard ${{ matrix.shard }} --ci-shards ${{ matrix.shards }} --durations=20
+    - id: receipt
+      env:
+        CELL: ${{ toJSON(matrix) }}
+      run: python -c "import platform_trial; platform_trial.receipt()"
+
+  # Optional numeric/IO tests plus coverage; rendering coverage is combined below.
+  test-extras:
+    outputs:
+      extras_0: ${{ steps.receipt.outputs.extras_0 }}
+      extras_1: ${{ steps.receipt.outputs.extras_1 }}
+      extras_2: ${{ steps.receipt.outputs.extras_2 }}
+    name: pytest (data + io extras, shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    # Coverage took 51 minutes on a slower runner; leave room for runner variation and cleanup.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
+
+    - name: Install uv and Python
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        python-version: "3.12"
+
+    - name: Sync the locked data, io and SQLAlchemy environment
+      # In-memory SQLite exercises the database helpers without a PostgreSQL driver.
+      run: >-
+        uv sync --group test --extra data --extra io --extra database
+        --no-install-package psycopg2 --locked
+
+    - name: Run numerical tests with coverage
+      env:
+        COVERAGE_FILE: ${{ runner.temp }}/coverage-data/.coverage.numerical-${{ matrix.shard }}
+      # A shard cannot enforce the package-wide floor. The combined report below does.
+      run: >-
+        uv run --no-sync pytest -p ci_test_suites --ci-suite numerical
+        --ci-shard ${{ matrix.shard }} --ci-shards 3
+        --cov=qis --cov-report= --cov-fail-under=0
+        --durations=20 -o faulthandler_timeout=300
+
+    - name: Retain numerical coverage
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ci-coverage-numerical-${{ matrix.shard }}
+        overwrite: true
+        path: ${{ runner.temp }}/coverage-data/.coverage.*
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 7
+    - id: receipt
+      env:
+        CELL: ${{ toJSON(matrix) }}
+      run: python -c "import ci_platform; ci_platform.receipt()"
+
+  # The Linux plot shard also covers the explicitly selected PDF and export examples.
+  rendering:
+    outputs:
+      plots_0_1: ${{ steps.receipt.outputs.plots_0_1 }}
+      factsheets_0_2: ${{ steps.receipt.outputs.factsheets_0_2 }}
+      factsheets_1_2: ${{ steps.receipt.outputs.factsheets_1_2 }}
+    name: pytest (${{ matrix.suite }}, shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: plots
+            shard: 0
+            shards: 1
+          - suite: factsheets
+            shard: 0
+            shards: 2
+          - suite: factsheets
+            shard: 1
+            shards: 2
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        python-version: "3.12"
+    - name: Sync the core rendering environment
+      run: uv sync --group test ${{ (github.event.schedule == '37 3 * * *' || inputs.live_dependencies) && env.LIVE_UPGRADE_ARGS || '--locked' }}
+    - name: Run rendering and example tests with coverage
+      env:
+        COVERAGE_FILE: ${{ runner.temp }}/coverage-data/.coverage.${{ matrix.suite }}-${{ matrix.shard }}
+      run: >-
+        uv run --no-sync pytest -p ci_test_suites --ci-suite ${{ matrix.suite }}
+        --ci-shard ${{ matrix.shard }} --ci-shards ${{ matrix.shards }}
+        --cov=qis --cov-report= --cov-fail-under=0
+        --durations=20 -o faulthandler_timeout=300
+    - name: Retain rendering coverage
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ci-coverage-${{ matrix.suite }}-${{ matrix.shard }}
+        overwrite: true
+        path: ${{ runner.temp }}/coverage-data/.coverage.*
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 7
+    - id: receipt
+      env:
+        CELL: ${{ toJSON(matrix) }}
+      run: python -c "import ci_platform; ci_platform.receipt()"
+
+  coverage:
+    name: combined numerical and rendering coverage
+    needs: [test-extras, rendering]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        python-version: "3.12"
+    - name: Sync the locked coverage tools
+      run: uv sync --locked --group test
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # artifact-read-retry-v1
+      id: artifact_read_retry_v1_1
+      continue-on-error: true
+      with:
+        pattern: ci-coverage-*
+        path: ${{ runner.temp }}/coverage-data
+    - name: Wait before retrying artifact download
+      if: steps.artifact_read_retry_v1_1.outcome == 'failure'
+      shell: bash
+      run: sleep 10
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # artifact-read-retry-v1
+      id: artifact_read_retry_v1_1_retry
+      continue-on-error: true
+      if: steps.artifact_read_retry_v1_1.outcome == 'failure'
+      with:
+        pattern: ci-coverage-*
+        path: ${{ runner.temp }}/coverage-data
+    - name: Wait before final artifact download attempt
+      if: steps.artifact_read_retry_v1_1_retry.outcome == 'failure'
+      shell: bash
+      run: sleep 30
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # artifact-read-retry-v1
+      id: artifact_read_retry_v1_1_final
+      if: steps.artifact_read_retry_v1_1_retry.outcome == 'failure'
+      with:
+        pattern: ci-coverage-*
+        path: ${{ runner.temp }}/coverage-data
+
+    - name: Combine every shard and enforce the existing package-wide floor
+      run: |
+        uv run --no-sync python -c 'import ci_platform, sys; ci_platform.check_coverage(sys.argv[1])' "$RUNNER_TEMP/coverage-data"
+        uv run --no-sync coverage combine "$RUNNER_TEMP"/coverage-data/ci-coverage-*
+        uv run --no-sync coverage report --skip-covered
+
+  wheel:
+    # Build once: every installed-wheel partition must exercise the same artifact.
+    name: build wheel from sdist
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
+
+    - name: Install uv and Python
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        python-version: "3.12"
+
+    - name: Build the wheel from the source distribution
+      run: |
+        uv build --sdist --clear --out-dir dist
+        uv build --wheel dist/*.tar.gz --out-dir dist
+
+    - name: Assert package tests and documentation ship
+      run: |
+        python - <<'PY'
+        import glob
+        import zipfile
+
+        wheels = glob.glob("dist/*.whl")
+        assert len(wheels) == 1, f"expected one wheel, found {wheels}"
+        with zipfile.ZipFile(wheels[0]) as archive:
+            names = set(archive.namelist())
+        tests = [name for name in names if name.startswith("qis/") and name.endswith("_test.py")]
+        examples = [name for name in names if name.startswith("qis/examples/")]
+        runners = [name for name in names if name.startswith("qis/") and "/run_local/" in name]
+        bytecode = [
+            name for name in names
+            if "/__pycache__/" in name or name.endswith((".pyc", ".pyo"))
+        ]
+        expected_docs = {
+            "qis/docs/plotting_kwargs.md",
+            "qis/docs/reporting_frequencies.md",
+            "qis/docs/sharpe_conventions.md",
+            "qis/docs/portfolio_stress.md",
+        }
+        expected_stress = {
+            "qis/portfolio/stress/__init__.py",
+            "qis/portfolio/stress/instruments.py",
+            "qis/portfolio/stress/portfolio.py",
+            "qis/portfolio/stress/scenarios.py",
+            "qis/portfolio/stress/analytics.py",
+            "qis/portfolio/stress/reporting.py",
+            "qis/portfolio/stress/_figures.py",
+            "qis/portfolio/stress/tests/public_api_test.py",
+        }
+        missing_stress = sorted(expected_stress - names)
+        assert not missing_stress, f"the wheel misses stress interfaces: {missing_stress}"
+        missing_docs = sorted(expected_docs - names)
+        assert tests, "the wheel ships no qis test modules"
+        assert not examples, f"repository examples leaked into the wheel: {examples[:5]}"
+        assert not runners, f"development runners leaked into the wheel: {runners[:5]}"
+        assert not bytecode, f"Python bytecode leaked into the wheel: {bytecode[:5]}"
+        assert not missing_docs, f"the wheel misses packaged documentation: {missing_docs}"
+        assert "qis/settings.yaml" in names, "the wheel misses settings.yaml"
+        print(f"{wheels[0]}: {len(tests)} test modules and required package data present")
+        PY
+
+    - name: Retain the exact wheel for every installed-artifact test
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ci-tested-wheel
+        overwrite: true
+        path: dist/*.whl
+        if-no-files-found: error
+        retention-days: 7
+
+  wheel-tests:
+    outputs:
+      numerical_0_2: ${{ steps.receipt.outputs.numerical_0_2 }}
+      numerical_1_2: ${{ steps.receipt.outputs.numerical_1_2 }}
+      plots_0_1: ${{ steps.receipt.outputs.plots_0_1 }}
+      factsheets_0_2: ${{ steps.receipt.outputs.factsheets_0_2 }}
+      factsheets_1_2: ${{ steps.receipt.outputs.factsheets_1_2 }}
+    name: installed wheel (${{ matrix.suite }}, shard ${{ matrix.shard }})
+    needs: wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: numerical
+            shard: 0
+            shards: 2
+          - suite: numerical
+            shard: 1
+            shards: 2
+          - suite: plots
+            shard: 0
+            shards: 1
+          - suite: factsheets
+            shard: 0
+            shards: 2
+          - suite: factsheets
+            shard: 1
+            shards: 2
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.revision || github.sha }}
+        persist-credentials: false
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        python-version: "3.12"
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # artifact-read-retry-v1
+      id: artifact_read_retry_v1_2
+      continue-on-error: true
+      with:
+        name: ci-tested-wheel
+        path: dist
+    - name: Wait before retrying artifact download
+      if: steps.artifact_read_retry_v1_2.outcome == 'failure'
+      shell: bash
+      run: sleep 10
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # artifact-read-retry-v1
+      id: artifact_read_retry_v1_2_retry
+      continue-on-error: true
+      if: steps.artifact_read_retry_v1_2.outcome == 'failure'
+      with:
+        name: ci-tested-wheel
+        path: dist
+    - name: Wait before final artifact download attempt
+      if: steps.artifact_read_retry_v1_2_retry.outcome == 'failure'
+      shell: bash
+      run: sleep 30
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # artifact-read-retry-v1
+      id: artifact_read_retry_v1_2_final
+      if: steps.artifact_read_retry_v1_2_retry.outcome == 'failure'
+      with:
+        name: ci-tested-wheel
+        path: dist
+
+    - name: Install the wheel into a clean environment
+      run: |
+        uv venv --python 3.12 "$RUNNER_TEMP/qis-wheel-venv"
+        uv pip install --python "$RUNNER_TEMP/qis-wheel-venv/bin/python" \
+          "$(ls dist/*.whl)" pytest
+
+    - name: Run the offline quickstart against the installed wheel
+      if: matrix.suite == 'numerical' && matrix.shard == 0
+      # Execute from outside the checkout.  The script path is repository-owned documentation,
+      # but its qis import and synthetic data resolve entirely through the clean wheel environment.
+      run: |
+        mkdir -p "$RUNNER_TEMP/qis-quickstart-check"
+        cd "$RUNNER_TEMP/qis-quickstart-check"
+        "$RUNNER_TEMP/qis-wheel-venv/bin/python" \
+          "$GITHUB_WORKSPACE/examples/getting_started/offline_quickstart.py" | tee quickstart.txt
+        grep -F "Final NAV: 119.9866" quickstart.txt
+        grep -F "TE=0.0299, IR=-0.2899" quickstart.txt
+
+    - name: Run the shipped partition against the installed wheel
+      run: |
+        mkdir -p "$RUNNER_TEMP/qis-wheel-check"
+        cd "$RUNNER_TEMP/qis-wheel-check"
+        "$RUNNER_TEMP/qis-wheel-venv/bin/python" -m pytest --pyargs qis -q \
+          --import-mode=importlib -p ci_test_suites --ci-suite ${{ matrix.suite }} \
+          --ci-shard ${{ matrix.shard }} --ci-shards ${{ matrix.shards }} --durations=20
+    - id: receipt
+      env:
+        CELL: ${{ toJSON(matrix) }}
+      run: python -c "import ci_platform; ci_platform.receipt()"
+
+  stack-policy:
+    name: stack import boundaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false
+      - name: Exercise policy regressions
+        run: python .github/scripts/check_stack_imports.py --self-test
+      - name: Check stack imports and optional adapter isolation
+        run: python .github/scripts/check_stack_imports.py
+
+  lowest-dependencies:
+    outputs:
+      numerical_0_2: ${{ steps.receipt.outputs.numerical_0_2 }}
+      numerical_1_2: ${{ steps.receipt.outputs.numerical_1_2 }}
+      plots_0_1: ${{ steps.receipt.outputs.plots_0_1 }}
+      factsheets_0_2: ${{ steps.receipt.outputs.factsheets_0_2 }}
+      factsheets_1_2: ${{ steps.receipt.outputs.factsheets_1_2 }}
+    # Also check floors on broad PRs and when the full override is enabled.
+    needs: plan
+    if: needs.plan.outputs.floors == 'true'
+    name: lowest direct dependencies (Python 3.11, ${{ matrix.suite }}, shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: numerical
+            shard: 0
+            shards: 2
+          - suite: numerical
+            shard: 1
+            shards: 2
+          - suite: plots
+            shard: 0
+            shards: 1
+          - suite: factsheets
+            shard: 0
+            shards: 2
+          - suite: factsheets
+            shard: 1
+            shards: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+      - name: Keep the test environment outside the checkout
+        run: echo "UV_PROJECT_ENVIRONMENT=$RUNNER_TEMP/lowest-dependencies" >> "$GITHUB_ENV"
+      - name: Resolve a fresh lowest-direct test environment
+        # Upgrade ignores lockfile preference; this job never commits its experimental lock.
+        run: uv sync --python 3.11 --resolution lowest-direct ${{ env.LIVE_UPGRADE_ARGS }} --group test
+      - name: Record installed versions
+        run: uv pip freeze --python "$UV_PROJECT_ENVIRONMENT/bin/python"
+      - name: Check optional dependencies stay outside package-root import
+        run: uv run --no-sync python .github/scripts/check_stack_imports.py --check-root
+      - name: Test declared dependency floors without live provider credentials
+        run: >-
+          uv run --no-sync pytest -x -p ci_test_suites --ci-suite ${{ matrix.suite }}
+          --ci-shard ${{ matrix.shard }} --ci-shards ${{ matrix.shards }}
+          --durations=20 -o faulthandler_timeout=300
+      - id: receipt
+        env:
+          CELL: ${{ toJSON(matrix) }}
+        run: python -c "import ci_platform; ci_platform.receipt()"
+
+  verified:
+    name: Verify selected CI jobs
+    needs: [plan, test, test-extras, rendering, coverage, wheel, wheel-tests, stack-policy, lowest-dependencies]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - id: verify
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PROFILE: ${{ inputs.profile || 'full' }}
+          DEFAULT_FLOORS: ${{ github.event.schedule == '37 3 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.revision) }}
+        run: python -c "import platform_trial; platform_trial.record_result()"

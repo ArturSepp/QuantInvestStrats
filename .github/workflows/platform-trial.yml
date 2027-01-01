@@ -1,0 +1,118 @@
+# Disposable trial. Both arms run all non-platform checks from required.yml.
+name: QIS platform trial
+run-name: Platform trial on ${{ github.ref_name }}
+on:
+  push:
+    branches:
+      - ARTURDESKTOP/qis-platform-control-20270101
+      - ARTURDESKTOP/qis-platform-reduced-20270101
+permissions:
+  contents: read
+concurrency:
+  group: platform-trial-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  UV_HTTP_RETRIES: "5"
+  UV_HTTP_TIMEOUT: "60"
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+jobs:
+  preflight:
+    name: Staged-source contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      dependencies: ${{ steps.impact.outputs.dependencies }}
+      api: ${{ steps.impact.outputs.api }}
+      impact: ${{ steps.impact.outputs.impact }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          python-version: "3.12"
+          version: "0.13.4"
+      - name: Install the checksum-verified workflow validator
+        run: |
+          curl --fail --location --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$RUNNER_TEMP/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          echo "OSS_ACTIONLINT=$RUNNER_TEMP/actionlint" >> "$GITHUB_ENV"
+      - name: Prepare the locked package interpreter for package-owned source checks
+        run: uv sync --locked --group test
+      - name: Check selected source and metadata
+        id: check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE=$(git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)
+          fi
+          uv run --no-project --with-requirements .github/oss-checks-requirements.txt python .github/oss_checks.py preflight --working-tree --revision HEAD --base "$BASE" --python "$GITHUB_WORKSPACE/.venv/bin/python" --output-dir "$RUNNER_TEMP/oss-checks"
+      - name: Report change impact and extend the shared requirements
+        id: impact
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PYTHONPATH: ${{ github.workspace }}/.github
+          DEPENDENCIES: ${{ steps.check.outputs.dependencies }}
+          API: ${{ steps.check.outputs.api }}
+        run: python -c "import ci_platform; ci_platform.preflight()"
+  ci:
+    uses: ./.github/workflows/platform-trial-core.yml
+    with:
+      # The isolated trial plan is bound to the branch and tested revision.
+      profile: full
+  docs:
+    uses: ./.github/workflows/docs.yml
+  static:
+    uses: ./.github/workflows/static.yml
+  audit:
+    needs: preflight
+    if: needs.preflight.outputs.dependencies == 'true'
+    uses: ./.github/workflows/audit.yml
+  downstream:
+    needs: preflight
+    if: needs.preflight.outputs.api == 'true'
+    uses: ./.github/workflows/downstream.yml
+  references:
+    name: Introduced documentation references
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Reject confirmed broken new references
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE=$(git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)
+          fi
+          python .github/check_new_references.py --base "$BASE" --head HEAD --output "$RUNNER_TEMP/reference-health.json"
+      - name: Retain reference-health evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: introduced-reference-health
+          path: ${{ runner.temp }}/reference-health.json
+          if-no-files-found: ignore
+  required:
+    name: Platform trial verdict
+    if: always()
+    needs: [references, downstream, preflight, ci, docs, static, audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fail closed unless every applicable component passed
+        env:
+          OSS_NEEDS: ${{ toJSON(needs) }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PYTHONPATH: ${{ github.workspace }}/.github
+        run: |
+          python -c "import ci_platform; ci_platform.required_gate()"
+          python .github/oss_checks.py gate
