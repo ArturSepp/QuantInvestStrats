@@ -119,6 +119,8 @@ jobs:
     - id: receipt
       env:
         CELL: ${{ toJSON(matrix) }}
+        SMOKE_RESULT: ${{ steps.smoke.outcome }}
+        NUMERICAL_RESULT: ${{ steps.numerical.outcome }}
       run: python -c "import platform_trial; platform_trial.receipt()"
 
   # Optional numeric/IO tests plus coverage; rendering coverage is combined below.

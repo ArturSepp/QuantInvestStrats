@@ -38,6 +38,39 @@ def test_push_isolation_and_unchanged_shared_checks():
         assert core['jobs'][job] == original[job]
 
 
+@pytest.mark.parametrize('branch', [trial.CONTROL, trial.REDUCED])
+def test_core_receipt_wiring(branch, tmp_path, monkeypatch):
+    job = workflow('platform-trial-core')['jobs']['test']
+    steps = {step['id']: step for step in job['steps'] if 'id' in step}
+    env = steps['receipt']['env']
+    assert env['NUMERICAL_RESULT'] == '${{ steps.numerical.outcome }}'
+    assert env['SMOKE_RESULT'] == '${{ steps.smoke.outcome }}'
+    assert steps['smoke']['if'] == 'matrix.shards == 1'
+    assert steps['numerical']['if'] == 'matrix.shards != 1'
+    sha = '7' * 40
+    path = tmp_path / 'evidence'
+    monkeypatch.setattr(trial.ci, 'checkout', lambda expected: sha)
+    for key, value in {
+        'GITHUB_SHA': sha, 'TARGET_SHA': sha, 'GITHUB_JOB': 'test', 'GITHUB_REF_NAME': branch,
+        'GITHUB_REPOSITORY': 'ArturSepp/QuantInvestStrats', 'GITHUB_EVENT_NAME': 'push',
+        'GITHUB_OUTPUT': str(path),
+    }.items():
+        monkeypatch.setenv(key, value)
+    cells = trial.select('push', branch)
+    for cell in cells:
+        monkeypatch.setenv('CELL', json.dumps(cell))
+        monkeypatch.setenv('RUNNER_OS', 'Windows' if cell['os'] == 'windows-latest' else 'Linux')
+        monkeypatch.setenv('SMOKE_RESULT', 'skipped')
+        monkeypatch.setenv('NUMERICAL_RESULT', 'skipped')
+        with pytest.raises(ValueError):
+            trial.receipt()
+        monkeypatch.setenv('SMOKE_RESULT' if cell['shards'] == 1 else 'NUMERICAL_RESULT', 'success')
+        trial.receipt()
+        assert trial.ci.cell_key(cell) in job['outputs']
+    trial.ci.check_receipts(dict(line.split('=') for line in path.read_text().splitlines()),
+                            cells, sha)
+
+
 def test_selection_is_restricted_to_benchmark_pushes():
     assert trial.select('push', trial.CONTROL) == trial.ci.matrix('full')
     subset = trial.select('push', trial.REDUCED)
