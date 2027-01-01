@@ -1,0 +1,58 @@
+name: Pillow release watch
+on:
+  schedule:
+    - cron: '43 * 1-5 1 *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: qis-pillow-watch
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    if: github.repository == 'ArturSepp/QuantInvestStrats' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      alert: ${{ steps.watch.outputs.alert }}
+      expired: ${{ steps.watch.outputs.expired }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: watch
+        name: Compare GitHub Releases, PyPI, the advisory and the QIS lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/pillow_watch.py
+
+  alert:
+    needs: monitor
+    if: needs.monitor.outputs.alert != ''
+    name: Pillow alert ${{ needs.monitor.outputs.alert }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # A separate failed run uses native Actions notifications without posting issues.
+      - name: Flag a new Pillow alert
+        run: |
+          echo "::error::Pillow status changed or deadline reached. Review the monitor summary."
+          exit 1
+
+  pause:
+    needs: [monitor, alert]
+    if: always() && needs.monitor.result == 'success' && needs.monitor.outputs.expired == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Disable this watch after its final deadline check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT repos/ArturSepp/QuantInvestStrats/actions/workflows/pillow-watch.yml/disable
